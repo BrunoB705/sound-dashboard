@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preview 6 — Ejemplos de Modo Mini</title>
+  <style>
+    :root {
+      --bg-canvas: #07080b;
+      --win-bg: #101216;
+      --card: #171920;
+      --card-2: #1a1d26;
+      --border: #272c38;
+      --text: #eef1f6;
+      --muted: #8892a4;
+      --dim: #677185;
+      --spk: #fb923c;
+      --spk-soft: rgba(251, 146, 60, 0.16);
+      --hp: #38bdf8;
+      --hp-soft: rgba(56, 189, 248, 0.16);
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.16);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg-canvas);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px 20px 44px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+    }
+    .header {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .header h1 { font-size: 22px; font-weight: 600; }
+    .header p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    .header a { color: #67d4ff; font-size: 12px; text-decoration: none; }
+
+    .showcase {
+      width: 100%;
+      max-width: 900px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .section {
+      background: #0c0e13;
+      border: 1px dashed #252b38;
+      border-radius: 14px;
+      padding: 18px 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .sec-head h2 { font-size: 15px; font-weight: 600; }
+    .sec-head span { font-size: 11.5px; color: var(--muted); }
+    .stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 6px;
+      flex-wrap: wrap;
+      gap: 24px;
+    }
+
+    /* Common mini controls */
+    .mini-win {
+      background: var(--win-bg);
+      border: 1px solid var(--border);
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+    }
+    .icon-btn {
+      background: #14171e;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      width: 24px; height: 24px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .icon-btn:hover { color: var(--text); border-color: #3d465c; }
+    .step-btn {
+      background: #101217;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      width: 20px; height: 20px;
+      border-radius: 5px;
+      font-size: 12px; font-weight: 700;
+      cursor: pointer;
+      display: grid; place-items: center;
+      flex-shrink: 0;
+    }
+    .step-btn:hover { color: var(--text); border-color: #3d465c; }
+    .mute-dot {
+      border: 1px solid var(--border);
+      background: #101217;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 6px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .mute-dot.muted { background: var(--danger-soft); border-color: rgba(248, 113, 113, 0.55); color: var(--danger); }
+    .pct { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 28px; text-align: right; }
+    .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+    .chip-row { display: flex; gap: 5px; }
+    .chip {
+      flex: 1;
+      padding: 4px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .chip.active { background: var(--ok-soft); border-color: rgba(52, 211, 153, 0.5); color: #6ee7b7; }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 4px; border-radius: 99px; background: #262b36; outline: none; cursor: pointer;
+    }
+    input[type="range"].spk::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--spk);
+    }
+    input[type="range"].hp::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--hp);
+    }
+
+    /* === MINI A: Barra flotante horizontal === */
+    .mini-bar {
+      width: 500px; max-width: 100%;
+      height: 52px;
+      border-radius: 12px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .bar-grp {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 7px;
+    }
+    .bar-tag { font-size: 10px; font-weight: 700; width: 12px; text-align: center; }
+    .bar-sep { width: 1px; height: 24px; background: var(--border); }
+
+    /* === MINI B: Tarjeta compacta vertical === */
+    .mini-card {
+      width: 268px;
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .mini-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .mini-head-l { display: flex; align-items: center; gap: 6px; }
+    .mini-row {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .mini-row-top { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 600; }
+    .mini-row-bot { display: flex; align-items: center; gap: 6px; }
+
+    /* === MINI C: Knobs Dual de bolsillo === */
+    .mini-knobs {
+      width: 256px;
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .knobs-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .mk-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 6px 7px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+    .mk-box.def-spk { border-color: rgba(251, 146, 60, 0.6); }
+    .mk-box.def-hp { border-color: rgba(56, 189, 248, 0.6); }
+    .mk-lbl { font-size: 10.5px; font-weight: 600; }
+    .mk-svg { width: 58px; height: 58px; position: relative; display: grid; place-items: center; cursor: pointer; }
+    .mk-svg svg { width: 58px; height: 58px; }
+    .mk-val { position: absolute; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
+    .mk-steps { display: flex; gap: 5px; align-items: center; }
+
+    /* Pair side-by-side container for B & C */
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>Ejemplos de Modo Mini</h1>
+      <p>Tres diseños compactos pensados como ventana flotante <em>Always on Top</em> con botón <strong>↗</strong> para volver al modo completo.</p>
+    </div>
+    <a href="index.html">← Volver a previews</a>
+  </div>
+
+  <div class="showcase">
+    <!-- OPCIÓN A -->
+    <div class="section">
+      <div class="sec-head">
+        <h2>Mini A — Barra flotante horizontal</h2>
+        <span>~500 × 52 px · Ideal pegada arriba o abajo del monitor</span>
+      </div>
+      <div class="stage">
+        <div class="mini-win mini-bar">
+          <span class="live-dot" title="Eventos COM activos"></span>
+
+          <div class="bar-grp" title="Parlantes (Sistema)">
+            <span class="bar-tag" style="color:var(--spk);">P</span>
+            <button class="step-btn" onclick="step('spk',-5)">−</button>
+            <span class="pct" id="a-spk">30%</span>
+            <button class="step-btn" onclick="step('spk',5)">+</button>
+            <button class="mute-dot" id="am-spk" onclick="mute('spk')">M</button>
+          </div>
+
+          <div class="bar-grp" title="Auriculares (Auriculares USB)">
+            <span class="bar-tag" style="color:var(--hp);">A</span>
+            <button class="step-btn" onclick="step('hp',-5)">−</button>
+            <span class="pct" id="a-hp">10%</span>
+            <button class="step-btn" onclick="step('hp',5)">+</button>
+            <button class="mute-dot" id="am-hp" onclick="mute('hp')">M</button>
+          </div>
+
+          <div class="bar-sep"></div>
+
+          <div class="chip-row" style="flex:1;">
+            <button class="chip active" onclick="setProf(0)">M+D</button>
+            <button class="chip" onclick="setProf(1)">Auri</button>
+            <button class="chip" onclick="setProf(2)">Parl</button>
+          </div>
+
+          <button class="icon-btn" title="Expandir al modo completo">↗</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <!-- OPCIÓN B -->
+      <div class="section">
+        <div class="sec-head">
+          <h2>Mini B — Tarjeta con sliders</h2>
+          <span>~268 × 215 px · Esquina del escritorio</span>
+        </div>
+        <div class="stage">
+          <div class="mini-win mini-card">
+            <div class="mini-head">
+              <div class="mini-head-l"><span class="live-dot"></span>Sound Dashboard</div>
+              <div style="display:flex; gap:4px;">
+                <button class="icon-btn" title="Fijar siempre encima">📌</button>
+                <button class="icon-btn" title="Expandir al modo completo">↗</button>
+              </div>
+            </div>
+
+            <div class="mini-row">
+              <div class="mini-row-top">
+                <span style="color:var(--spk);">Parlantes</span>
+                <span class="pct" id="b-spk">30%</span>
+              </div>
+              <div class="mini-row-bot">
+                <input type="range" class="spk" min="0" max="100" value="30" id="bs-spk" oninput="setVol('spk', this.value)" />
+                <button class="step-btn" onclick="step('spk',-5)">−</button>
+                <button class="step-btn" onclick="step('spk',5)">+</button>
+                <button class="mute-dot" id="bm-spk" onclick="mute('spk')">M</button>
+              </div>
+            </div>
+
+            <div class="mini-row">
+              <div class="mini-row-top">
+                <span style="color:var(--hp);">Auriculares</span>
+                <span class="pct" id="b-hp">10%</span>
+              </div>
+              <div class="mini-row-bot">
+                <input type="range" class="hp" min="0" max="100" value="10" id="bs-hp" oninput="setVol('hp', this.value)" />
+                <button class="step-btn" onclick="step('hp',-5)">−</button>
+                <button class="step-btn" onclick="step('hp',5)">+</button>
+                <button class="mute-dot" id="bm-hp" onclick="mute('hp')">M</button>
+              </div>
+            </div>
+
+            <div class="chip-row">
+              <button class="chip active" onclick="setProf(0)">M+D</button>
+              <button class="chip" onclick="setProf(1)">Auri</button>
+              <button class="chip" onclick="setProf(2)">Parl</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- OPCIÓN C -->
+      <div class="section">
+        <div class="sec-head">
+          <h2>Mini C — Knobs Dual de bolsillo</h2>
+          <span>~256 × 195 px · Misma estética que tu app</span>
+        </div>
+        <div class="stage">
+          <div class="mini-win mini-knobs">
+            <div class="mini-head">
+              <div class="mini-head-l"><span class="live-dot"></span>Sound Mini</div>
+              <div style="display:flex; gap:4px;">
+                <button class="icon-btn" title="Fijar siempre encima">📌</button>
+                <button class="icon-btn" title="Expandir al modo completo">↗</button>
+              </div>
+            </div>
+
+            <div class="knobs-pair">
+              <div class="mk-box" id="cbox-spk">
+                <span class="mk-lbl" style="color:var(--spk);">Parlantes</span>
+                <div class="mk-svg" onclick="mute('spk')" title="Clic para mutear" id="cknob-spk"></div>
+                <div class="mk-steps">
+                  <button class="step-btn" onclick="step('spk',-5)">−</button>
+                  <button class="step-btn" onclick="step('spk',5)">+</button>
+                </div>
+              </div>
+
+              <div class="mk-box def-hp" id="cbox-hp">
+                <span class="mk-lbl" style="color:var(--hp);">Auriculares</span>
+                <div class="mk-svg" onclick="mute('hp')" title="Clic para mutear" id="cknob-hp"></div>
+                <div class="mk-steps">
+                  <button class="step-btn" onclick="step('hp',-5)">−</button>
+                  <button class="step-btn" onclick="step('hp',5)">+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="chip-row">
+              <button class="chip active" onclick="setProf(0)">M+D</button>
+              <button class="chip" onclick="setProf(1)">Auri</button>
+              <button class="chip" onclick="setProf(2)">Parl</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = { spk: 30, hp: 10, mSpk: false, mHp: false, prof: 0 };
+
+    function polar(cx, cy, r, deg) {
+      const rad = (deg - 90) * Math.PI / 180;
+      return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+    }
+    function arc(cx, cy, r, a1, a2) {
+      if (Math.abs(a2 - a1) < 0.2) return "";
+      const s = polar(cx, cy, r, a2), e = polar(cx, cy, r, a1);
+      const large = a2 - a1 <= 180 ? "0" : "1";
+      return `M ${s.x.toFixed(1)} ${s.y.toFixed(1)} A ${r} ${r} 0 ${large} 0 ${e.x.toFixed(1)} ${e.y.toFixed(1)}`;
+    }
+    function renderMiniKnob(elId, vol, color, muted) {
+      const cur = -135 + (vol / 100) * 270;
+      const stroke = muted ? "#4b5563" : color;
+      document.getElementById(elId).innerHTML = `
+        <svg viewBox="0 0 58 58">
+          <path d="${arc(29,29,23,-135,135)}" fill="none" stroke="#262b36" stroke-width="4.5" stroke-linecap="round"/>
+          ${vol > 0 ? `<path d="${arc(29,29,23,-135,cur)}" fill="none" stroke="${stroke}" stroke-width="4.5" stroke-linecap="round"/>` : ""}
+          <circle cx="29" cy="29" r="16.5" fill="#101217" stroke="#2c3342" stroke-width="1.2"/>
+        </svg>
+        <span class="mk-val" style="color:${muted ? '#6b7280' : '#eef1f6'}">${muted ? 'MUTE' : vol + '%'}</span>
+      `;
+    }
+
+    function sync() {
+      document.getElementById("a-spk").textContent = state.spk + "%";
+      document.getElementById("a-hp").textContent = state.hp + "%";
+      document.getElementById("b-spk").textContent = state.spk + "%";
+      document.getElementById("b-hp").textContent = state.hp + "%";
+      document.getElementById("bs-spk").value = state.spk;
+      document.getElementById("bs-hp").value = state.hp;
+
+      ["am-spk", "bm-spk"].forEach(id => document.getElementById(id).classList.toggle("muted", state.mSpk));
+      ["am-hp", "bm-hp"].forEach(id => document.getElementById(id).classList.toggle("muted", state.mHp));
+
+      renderMiniKnob("cknob-spk", state.spk, "#fb923c", state.mSpk);
+      renderMiniKnob("cknob-hp", state.hp, "#38bdf8", state.mHp);
+
+      document.querySelectorAll(".chip-row").forEach(row => {
+        row.querySelectorAll(".chip").forEach((c, i) => c.classList.toggle("active", i === state.prof));
+      });
+    }
+
+    function step(dev, d) {
+      state[dev] = Math.max(0, Math.min(100, state[dev] + d));
+      sync();
+    }
+    function setVol(dev, v) { state[dev] = Number(v); sync(); }
+    function mute(dev) {
+      if (dev === "spk") state.mSpk = !state.mSpk;
+      else state.mHp = !state.mHp;
+      sync();
+    }
+    function setProf(i) { state.prof = i; sync(); }
+
+    sync();
+  </script>
+</body>
+</html>

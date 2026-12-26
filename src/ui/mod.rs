@@ -31,6 +31,8 @@ pub struct ConsoleActions {
     pub toggle_pin: Option<String>,
     pub refresh: bool,
     pub minimize_to_tray: bool,
+    pub toggle_mini: bool,
+    pub toggle_mini_top: bool,
     pub config_changed: bool,
 }
 
@@ -152,6 +154,12 @@ pub fn show_topbar(
                         } else {
                             ActiveView::Profiles
                         };
+                    }
+                    if tool_btn(ui, "Mini", false)
+                        .on_hover_text("Cambiar a modo Mini")
+                        .clicked()
+                    {
+                        actions.toggle_mini = true;
                     }
                     if tool_btn(ui, "↻", false)
                         .on_hover_text("Refrescar sesiones")
@@ -1234,6 +1242,304 @@ fn show_app_strip(
         frame_resp.response.rect,
         handle_resp.expect("drag handle creado"),
     )
+}
+
+fn short_profile_label(name: &str) -> String {
+    let low = name.to_lowercase();
+    if low.contains("música") && low.contains("discord") {
+        return "M+D".to_string();
+    }
+    if low.contains("auricular") {
+        return "Auri".to_string();
+    }
+    if low.contains("parlante") {
+        return "Parl".to_string();
+    }
+    name.chars().take(6).collect()
+}
+
+pub fn show_mini_b(
+    ui: &mut Ui,
+    cfg: &AppConfig,
+    snap: &AudioSnapshot,
+    actions: &mut ConsoleActions,
+) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 9.0;
+
+        // Header mini: dot verde + título + Pin (Always on Top) + Expandir
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+            ui.painter().circle_filled(dot_rect.center(), 3.4, theme::OK);
+            ui.label(
+                RichText::new("Sound Dashboard")
+                    .font(theme::semibold(12.0))
+                    .color(theme::TEXT_PRIMARY),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                if tool_btn(ui, "Max", false)
+                    .on_hover_text("Expandir al modo completo")
+                    .clicked()
+                {
+                    actions.toggle_mini = true;
+                }
+                if tool_btn(ui, "Top", cfg.mini_always_on_top)
+                    .on_hover_text("Mantener siempre encima")
+                    .clicked()
+                {
+                    actions.toggle_mini_top = true;
+                }
+            });
+        });
+
+        // Dos filas maestras: Parlantes y Auriculares
+        show_mini_device_row(
+            ui,
+            &cfg.aliases.speakers.label,
+            snap.speakers(),
+            theme::SPK,
+            cfg.volume_step,
+            actions,
+        );
+        show_mini_device_row(
+            ui,
+            &cfg.aliases.headphones.label,
+            snap.headphones(),
+            theme::HP,
+            cfg.volume_step,
+            actions,
+        );
+
+        // Chips de perfiles en 1 clic
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            let count = cfg.profiles.len().min(3).max(1) as f32;
+            let chip_w = (ui.available_width() - 5.0 * (count - 1.0)) / count;
+            for (idx, p) in cfg.profiles.iter().take(3).enumerate() {
+                let is_active = cfg.active_profile == Some(idx);
+                let btn = egui::Button::new(
+                    RichText::new(short_profile_label(&p.name))
+                        .font(theme::semibold(10.5))
+                        .color(if is_active {
+                            theme::OK_TEXT
+                        } else {
+                            theme::TEXT_MUTED
+                        }),
+                )
+                .fill(if is_active {
+                    theme::OK_SOFT
+                } else {
+                    theme::BG_STRIP
+                })
+                .stroke(Stroke::new(
+                    1.0_f32,
+                    if is_active {
+                        theme::OK_BORDER
+                    } else {
+                        theme::BORDER
+                    },
+                ))
+                .corner_radius(CornerRadius::same(6));
+                if ui
+                    .add_sized(Vec2::new(chip_w, 24.0), btn)
+                    .on_hover_text(&p.name)
+                    .clicked()
+                {
+                    actions.apply_profile = Some(idx);
+                }
+            }
+        });
+    });
+}
+
+fn show_mini_device_row(
+    ui: &mut Ui,
+    alias: &str,
+    device: Option<&crate::audio::AudioDevice>,
+    accent: Color32,
+    step: u8,
+    actions: &mut ConsoleActions,
+) {
+    let vol = device.map(|d| d.volume).unwrap_or(0);
+    let muted = device.map(|d| d.muted).unwrap_or(false);
+
+    Frame::new()
+        .fill(theme::BG_STRIP)
+        .stroke(Stroke::new(1.0_f32, theme::BORDER))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::symmetric(9, 7))
+        .show(ui, |ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 5.0;
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(alias)
+                            .font(theme::semibold(11.5))
+                            .color(accent),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(if muted {
+                                "MUTE".to_string()
+                            } else {
+                                format!("{vol}%")
+                            })
+                            .font(theme::bold(11.0))
+                            .color(if muted {
+                                theme::DANGER
+                            } else {
+                                theme::TEXT_PRIMARY
+                            }),
+                        );
+                    });
+                });
+
+                ui.allocate_ui_with_layout(
+                    Vec2::new(ui.available_width(), 22.0),
+                    Layout::right_to_left(Align::Center),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.x = 5.0;
+
+                        let mute_btn = egui::Button::new(
+                            RichText::new("M")
+                                .font(theme::bold(10.0))
+                                .color(if muted {
+                                    theme::DANGER
+                                } else {
+                                    theme::TEXT_MUTED
+                                }),
+                        )
+                        .fill(if muted {
+                            theme::DANGER_SOFT
+                        } else {
+                            theme::BG_KNOB_INNER
+                        })
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if muted {
+                                theme::DANGER_BORDER
+                            } else {
+                                theme::BORDER
+                            },
+                        ))
+                        .corner_radius(CornerRadius::same(5));
+                        if ui
+                            .add_enabled_ui(device.is_some(), |ui| {
+                                ui.add_sized(Vec2::new(22.0, 20.0), mute_btn)
+                            })
+                            .inner
+                            .clicked()
+                        {
+                            if let Some(d) = device {
+                                actions.master_mute = Some((d.id.clone(), !muted));
+                            }
+                        }
+
+                        let plus = egui::Button::new(
+                            RichText::new("+")
+                                .font(theme::bold(12.0))
+                                .color(theme::TEXT_MUTED),
+                        )
+                        .fill(theme::BG_KNOB_INNER)
+                        .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                        .corner_radius(CornerRadius::same(5));
+                        if ui
+                            .add_enabled_ui(device.is_some(), |ui| {
+                                ui.add_sized(Vec2::new(20.0, 20.0), plus)
+                            })
+                            .inner
+                            .clicked()
+                        {
+                            if let Some(d) = device {
+                                actions.master_vol =
+                                    Some((d.id.clone(), vol.saturating_add(step).min(100)));
+                            }
+                        }
+
+                        let minus = egui::Button::new(
+                            RichText::new("−")
+                                .font(theme::bold(12.0))
+                                .color(theme::TEXT_MUTED),
+                        )
+                        .fill(theme::BG_KNOB_INNER)
+                        .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                        .corner_radius(CornerRadius::same(5));
+                        if ui
+                            .add_enabled_ui(device.is_some(), |ui| {
+                                ui.add_sized(Vec2::new(20.0, 20.0), minus)
+                            })
+                            .inner
+                            .clicked()
+                        {
+                            if let Some(d) = device {
+                                actions.master_vol =
+                                    Some((d.id.clone(), vol.saturating_sub(step)));
+                            }
+                        }
+
+                        // Slider horizontal elástico
+                        let bar_w = (ui.available_width() - 4.0).max(50.0);
+                        let (bar_rect, bar_resp) =
+                            ui.allocate_exact_size(Vec2::new(bar_w, 20.0), Sense::click_and_drag());
+                        let active_col = if muted {
+                            Color32::from_rgb(0x4B, 0x55, 0x63)
+                        } else {
+                            accent
+                        };
+                        if (bar_resp.dragged() || bar_resp.clicked()) && device.is_some() {
+                            if let Some(ptr) = bar_resp.interact_pointer_pos() {
+                                let t = ((ptr.x - bar_rect.left()) / bar_rect.width()).clamp(0.0, 1.0);
+                                let nv = (t * 100.0).round() as u8;
+                                if nv != vol {
+                                    if let Some(d) = device {
+                                        actions.master_vol = Some((d.id.clone(), nv));
+                                    }
+                                }
+                            }
+                        }
+                        if bar_resp.hovered() && device.is_some() {
+                            let sy = ui.input(|i| i.smooth_scroll_delta.y);
+                            if sy.abs() > 0.5 {
+                                let dir = if sy > 0.0 { 1 } else { -1 };
+                                let v = (vol as i32 + dir * step.max(1) as i32).clamp(0, 100) as u8;
+                                if v != vol {
+                                    if let Some(d) = device {
+                                        actions.master_vol = Some((d.id.clone(), v));
+                                    }
+                                }
+                            }
+                        }
+                        if ui.is_rect_visible(bar_rect) {
+                            let cy = bar_rect.center().y;
+                            let track = egui::Rect::from_min_max(
+                                Pos2::new(bar_rect.left(), cy - 2.0),
+                                Pos2::new(bar_rect.right(), cy + 2.0),
+                            );
+                            ui.painter()
+                                .rect_filled(track, CornerRadius::same(99), theme::TRACK_BG);
+                            let fx = bar_rect.left() + bar_rect.width() * (vol as f32 / 100.0);
+                            let fill = egui::Rect::from_min_max(
+                                Pos2::new(bar_rect.left(), cy - 2.0),
+                                Pos2::new(fx, cy + 2.0),
+                            );
+                            ui.painter()
+                                .rect_filled(fill, CornerRadius::same(99), active_col);
+                            ui.painter().circle_filled(
+                                Pos2::new(fx, cy),
+                                if bar_resp.hovered() || bar_resp.dragged() {
+                                    6.0
+                                } else {
+                                    5.0
+                                },
+                                active_col,
+                            );
+                        }
+                    },
+                );
+            });
+        });
 }
 
 fn shorten_device_name(name: &str) -> String {

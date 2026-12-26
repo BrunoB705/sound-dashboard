@@ -139,6 +139,8 @@ pub struct AppConfig {
     pub compact_mode: bool,
     pub active_only: bool,
     pub start_minimized: bool,
+    pub mini_mode: bool,
+    pub mini_always_on_top: bool,
     pub volume_step: u8,
 }
 
@@ -251,6 +253,8 @@ impl Default for AppConfig {
             compact_mode: false,
             active_only: false,
             start_minimized: false,
+            mini_mode: false,
+            mini_always_on_top: true,
             volume_step: 5,
         }
     }

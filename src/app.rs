@@ -4,9 +4,9 @@ use crate::os::{spawn_os_loop, OsEvent, OsLoopHandle};
 use crate::ui::profiles::show_profiles_view;
 use crate::ui::settings::show_settings_view;
 use crate::ui::{
-    show_console, show_filterbar, show_topbar, theme, ActiveView, ConsoleActions,
+    show_console, show_filterbar, show_mini_b, show_topbar, theme, ActiveView, ConsoleActions,
 };
-use egui::{CornerRadius, Frame, Margin, RichText, ViewportCommand};
+use egui::{CornerRadius, Frame, Margin, RichText, Vec2, ViewportCommand, WindowLevel};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
@@ -271,6 +271,14 @@ impl eframe::App for SoundDashboardApp {
         }
         if !self.initial_hide_done {
             self.initial_hide_done = true;
+            if self.cfg.mini_mode {
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(288.0, 232.0)));
+                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if self.cfg.mini_always_on_top {
+                    WindowLevel::AlwaysOnTop
+                } else {
+                    WindowLevel::Normal
+                }));
+            }
             if self.cfg.start_minimized {
                 ctx.send_viewport_cmd(ViewportCommand::Visible(false));
             }
@@ -288,6 +296,18 @@ impl eframe::App for SoundDashboardApp {
         let mut actions = ConsoleActions::default();
         let mut scroll_delta = 0.0;
 
+        if self.cfg.mini_mode {
+            egui::CentralPanel::default()
+                .frame(
+                    Frame::new()
+                        .fill(theme::BG_WINDOW)
+                        .inner_margin(Margin::same(11))
+                        .corner_radius(CornerRadius::ZERO),
+                )
+                .show(ctx, |ui| {
+                    show_mini_b(ui, &self.cfg, &self.snap, &mut actions);
+                });
+        } else {
         // Topbar
         egui::TopBottomPanel::top("topbar")
             .frame(Frame::NONE)
@@ -406,8 +426,35 @@ impl eframe::App for SoundDashboardApp {
                     }
                 }
             });
+        }
 
         // Aplicar acciones de la consola
+        if actions.toggle_mini {
+            self.cfg.mini_mode = !self.cfg.mini_mode;
+            if self.cfg.mini_mode {
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(288.0, 232.0)));
+                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if self.cfg.mini_always_on_top {
+                    WindowLevel::AlwaysOnTop
+                } else {
+                    WindowLevel::Normal
+                }));
+            } else {
+                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(WindowLevel::Normal));
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(1160.0, 560.0)));
+            }
+            actions.config_changed = true;
+        }
+        if actions.toggle_mini_top {
+            self.cfg.mini_always_on_top = !self.cfg.mini_always_on_top;
+            if self.cfg.mini_mode {
+                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if self.cfg.mini_always_on_top {
+                    WindowLevel::AlwaysOnTop
+                } else {
+                    WindowLevel::Normal
+                }));
+            }
+            actions.config_changed = true;
+        }
         if actions.minimize_to_tray {
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
         }
