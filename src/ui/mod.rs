@@ -251,19 +251,21 @@ pub fn show_filterbar(
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    if tool_btn(ui, "›", false)
-                        .on_hover_text("Desplazar derecha")
-                        .clicked()
-                    {
-                        *scroll_delta += 240.0;
+                    if !cfg.compact_mode {
+                        if tool_btn(ui, "›", false)
+                            .on_hover_text("Desplazar derecha")
+                            .clicked()
+                        {
+                            *scroll_delta += 240.0;
+                        }
+                        if tool_btn(ui, "‹", false)
+                            .on_hover_text("Desplazar izquierda")
+                            .clicked()
+                        {
+                            *scroll_delta -= 240.0;
+                        }
+                        ui.add_space(4.0);
                     }
-                    if tool_btn(ui, "‹", false)
-                        .on_hover_text("Desplazar izquierda")
-                        .clicked()
-                    {
-                        *scroll_delta -= 240.0;
-                    }
-                    ui.add_space(4.0);
                     ui.label(
                         RichText::new(format!("{visible_count} de {total_count} apps"))
                             .size(11.0)
@@ -301,7 +303,14 @@ pub fn show_console(
         })
         .collect();
 
-    const STRIP_HEIGHT: f32 = 258.0;
+    let avail_h = ui.available_height();
+    // Cuando la ventana es alta (ej. maximizada), los masters/separador y la lista aprovechan el espacio
+    let master_height = avail_h.clamp(258.0, 320.0);
+    let sep_height = if cfg.compact_mode {
+        avail_h.max(258.0)
+    } else {
+        master_height
+    };
 
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
@@ -318,7 +327,7 @@ pub fn show_console(
                 .unwrap_or(theme::TEXT_DIM);
 
             let (rail_rect, rail_resp) =
-                ui.allocate_exact_size(Vec2::new(34.0, STRIP_HEIGHT), Sense::click());
+                ui.allocate_exact_size(Vec2::new(34.0, master_height), Sense::click());
             if ui.is_rect_visible(rail_rect) {
                 let p = ui.painter();
                 let border = if rail_resp.hovered() {
@@ -379,7 +388,7 @@ pub fn show_console(
                 theme::SPK_BORDER,
                 cfg.volume_step,
                 "master_spk",
-                STRIP_HEIGHT,
+                master_height,
                 actions,
             );
             show_master_strip(
@@ -391,7 +400,7 @@ pub fn show_console(
                 theme::HP_BORDER,
                 cfg.volume_step,
                 "master_hp",
-                STRIP_HEIGHT,
+                master_height,
                 actions,
             );
 
@@ -401,7 +410,7 @@ pub fn show_console(
                 .stroke(Stroke::new(1.0_f32, theme::BORDER))
                 .corner_radius(CornerRadius::same(6));
             if ui
-                .add_sized(Vec2::new(19.0, STRIP_HEIGHT), btn)
+                .add_sized(Vec2::new(19.0, master_height), btn)
                 .on_hover_text("Contraer sección Master")
                 .clicked()
             {
@@ -411,93 +420,209 @@ pub fn show_console(
         }
 
         // Separador vertical
-        let (sep_rect, _) = ui.allocate_exact_size(Vec2::new(1.0, STRIP_HEIGHT), Sense::hover());
+        let (sep_rect, _) = ui.allocate_exact_size(Vec2::new(1.0, sep_height), Sense::hover());
         ui.painter().line_segment(
             [sep_rect.center_top(), sep_rect.center_bottom()],
             Stroke::new(1.0_f32, theme::BORDER),
         );
 
-        // Área de aplicaciones con scroll horizontal
-        if scroll_delta.abs() > 0.1 {
-            *scroll_offset_x = (*scroll_offset_x + scroll_delta).max(0.0);
-        }
+        let drag_id = egui::Id::new("dragging_app_exe");
+        let currently_dragging: Option<String> = ui.data(|d| d.get_temp(drag_id));
+        let mut dropped_pair: Option<(String, String)> = None;
 
-        let scroll_out = egui::ScrollArea::horizontal()
-            .id_salt("apps_horizontal_scroll")
-            .horizontal_scroll_offset(*scroll_offset_x)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-
-                    if visible.is_empty() {
-                        ui.add_space(16.0);
-                        ui.vertical(|ui| {
-                            ui.add_space(STRIP_HEIGHT * 0.42);
+        if cfg.compact_mode {
+            // === MODO COMPACTO: Lista horizontal que usa el 100% del ancho y alto disponibles ===
+            egui::ScrollArea::vertical()
+                .id_salt("apps_compact_list")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        if visible.is_empty() {
+                            ui.add_space(16.0);
                             ui.label(
                                 RichText::new("No hay aplicaciones con sesiones de audio visibles.")
                                     .color(theme::TEXT_MUTED)
                                     .size(12.5),
                             );
-                        });
-                    }
-
-                    let drag_id = egui::Id::new("dragging_app_exe");
-                    let currently_dragging: Option<String> = ui.data(|d| d.get_temp(drag_id));
-                    let mut dropped_pair: Option<(String, String)> = None;
-
-                    for s in &visible {
-                        let exe_key = s.exe_name.to_lowercase();
-                        let is_pinned = cfg.pinned_apps.contains(&exe_key);
-                        let is_drag_source =
-                            currently_dragging.as_deref() == Some(exe_key.as_str());
-
-                        let (strip_rect, handle_resp) = show_app_strip(
-                            ui,
-                            s,
-                            cfg.compact_mode,
-                            cfg.volume_step,
-                            is_pinned,
-                            is_drag_source,
-                            snap.routing_supported,
-                            STRIP_HEIGHT,
-                            actions,
-                        );
-
-                        if handle_resp.drag_started() {
-                            ui.data_mut(|d| d.insert_temp(drag_id, exe_key.clone()));
                         }
-                        if let Some(src) = &currently_dragging {
-                            if src != &exe_key {
-                                if let Some(ptr) = ui.input(|i| i.pointer.hover_pos()) {
-                                    if strip_rect.contains(ptr) {
-                                        ui.painter().rect_stroke(
-                                            strip_rect,
-                                            CornerRadius::same(10),
-                                            Stroke::new(1.5_f32, theme::OK),
-                                            egui::StrokeKind::Inside,
-                                        );
-                                        if ui.input(|i| i.pointer.any_released()) {
-                                            dropped_pair = Some((src.clone(), exe_key.clone()));
+
+                        for s in &visible {
+                            let exe_key = s.exe_name.to_lowercase();
+                            let is_pinned = cfg.pinned_apps.contains(&exe_key);
+                            let is_drag_source =
+                                currently_dragging.as_deref() == Some(exe_key.as_str());
+
+                            let (row_rect, handle_resp) = show_app_row_compact(
+                                ui,
+                                s,
+                                cfg.volume_step,
+                                is_pinned,
+                                is_drag_source,
+                                snap.routing_supported,
+                                actions,
+                            );
+
+                            if handle_resp.drag_started() {
+                                ui.data_mut(|d| d.insert_temp(drag_id, exe_key.clone()));
+                            }
+                            if let Some(src) = &currently_dragging {
+                                if src != &exe_key {
+                                    if let Some(ptr) = ui.input(|i| i.pointer.hover_pos()) {
+                                        if row_rect.contains(ptr) {
+                                            ui.painter().rect_stroke(
+                                                row_rect,
+                                                CornerRadius::same(8),
+                                                Stroke::new(1.5_f32, theme::OK),
+                                                egui::StrokeKind::Inside,
+                                            );
+                                            if ui.input(|i| i.pointer.any_released()) {
+                                                dropped_pair = Some((src.clone(), exe_key.clone()));
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-
-                    if let Some(pair) = dropped_pair {
-                        actions.reorder_apps = Some(pair);
-                        ui.data_mut(|d| d.remove::<String>(drag_id));
-                    } else if ui.input(|i| i.pointer.any_released())
-                        && currently_dragging.is_some()
-                    {
-                        ui.data_mut(|d| d.remove::<String>(drag_id));
-                    }
+                    });
                 });
-            });
+        } else {
+            // === MODO NORMAL: Tarjetas con knobs ===
+            // Si la ventana es suficientemente alta (ej. maximizada), las tarjetas hacen wrap en grilla
+            let use_wrap = avail_h > 420.0;
+            if use_wrap {
+                egui::ScrollArea::vertical()
+                    .id_salt("apps_wrap_grid")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::splat(10.0);
+                            if visible.is_empty() {
+                                ui.add_space(16.0);
+                                ui.label(
+                                    RichText::new("No hay aplicaciones con sesiones de audio visibles.")
+                                        .color(theme::TEXT_MUTED)
+                                        .size(12.5),
+                                );
+                            }
+                            for s in &visible {
+                                let exe_key = s.exe_name.to_lowercase();
+                                let is_pinned = cfg.pinned_apps.contains(&exe_key);
+                                let is_drag_source =
+                                    currently_dragging.as_deref() == Some(exe_key.as_str());
+                                let (strip_rect, handle_resp) = show_app_strip(
+                                    ui,
+                                    s,
+                                    cfg.volume_step,
+                                    is_pinned,
+                                    is_drag_source,
+                                    snap.routing_supported,
+                                    258.0,
+                                    actions,
+                                );
+                                if handle_resp.drag_started() {
+                                    ui.data_mut(|d| d.insert_temp(drag_id, exe_key.clone()));
+                                }
+                                if let Some(src) = &currently_dragging {
+                                    if src != &exe_key {
+                                        if let Some(ptr) = ui.input(|i| i.pointer.hover_pos()) {
+                                            if strip_rect.contains(ptr) {
+                                                ui.painter().rect_stroke(
+                                                    strip_rect,
+                                                    CornerRadius::same(10),
+                                                    Stroke::new(1.5_f32, theme::OK),
+                                                    egui::StrokeKind::Inside,
+                                                );
+                                                if ui.input(|i| i.pointer.any_released()) {
+                                                    dropped_pair =
+                                                        Some((src.clone(), exe_key.clone()));
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    });
+            } else {
+                if scroll_delta.abs() > 0.1 {
+                    *scroll_offset_x = (*scroll_offset_x + scroll_delta).max(0.0);
+                }
 
-        *scroll_offset_x = scroll_out.state.offset.x;
+                let scroll_out = egui::ScrollArea::horizontal()
+                    .id_salt("apps_horizontal_scroll")
+                    .horizontal_scroll_offset(*scroll_offset_x)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = 10.0;
+
+                            if visible.is_empty() {
+                                ui.add_space(16.0);
+                                ui.vertical(|ui| {
+                                    ui.add_space(master_height * 0.42);
+                                    ui.label(
+                                        RichText::new(
+                                            "No hay aplicaciones con sesiones de audio visibles.",
+                                        )
+                                        .color(theme::TEXT_MUTED)
+                                        .size(12.5),
+                                    );
+                                });
+                            }
+
+                            for s in &visible {
+                                let exe_key = s.exe_name.to_lowercase();
+                                let is_pinned = cfg.pinned_apps.contains(&exe_key);
+                                let is_drag_source =
+                                    currently_dragging.as_deref() == Some(exe_key.as_str());
+
+                                let (strip_rect, handle_resp) = show_app_strip(
+                                    ui,
+                                    s,
+                                    cfg.volume_step,
+                                    is_pinned,
+                                    is_drag_source,
+                                    snap.routing_supported,
+                                    master_height,
+                                    actions,
+                                );
+
+                                if handle_resp.drag_started() {
+                                    ui.data_mut(|d| d.insert_temp(drag_id, exe_key.clone()));
+                                }
+                                if let Some(src) = &currently_dragging {
+                                    if src != &exe_key {
+                                        if let Some(ptr) = ui.input(|i| i.pointer.hover_pos()) {
+                                            if strip_rect.contains(ptr) {
+                                                ui.painter().rect_stroke(
+                                                    strip_rect,
+                                                    CornerRadius::same(10),
+                                                    Stroke::new(1.5_f32, theme::OK),
+                                                    egui::StrokeKind::Inside,
+                                                );
+                                                if ui.input(|i| i.pointer.any_released()) {
+                                                    dropped_pair =
+                                                        Some((src.clone(), exe_key.clone()));
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                    });
+
+                *scroll_offset_x = scroll_out.state.offset.x;
+            }
+        }
+
+        if let Some(pair) = dropped_pair {
+            actions.reorder_apps = Some(pair);
+            ui.data_mut(|d| d.remove::<String>(drag_id));
+        } else if ui.input(|i| i.pointer.any_released()) && currently_dragging.is_some() {
+            ui.data_mut(|d| d.remove::<String>(drag_id));
+        }
     });
 }
 
@@ -623,10 +748,259 @@ fn show_master_strip(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn show_app_row_compact(
+    ui: &mut Ui,
+    s: &AppSession,
+    step: u8,
+    is_pinned: bool,
+    is_drag_source: bool,
+    routing_supported: bool,
+    actions: &mut ConsoleActions,
+) -> (egui::Rect, egui::Response) {
+    let accent = match s.route {
+        RouteTarget::Speakers => theme::SPK,
+        RouteTarget::Headphones => theme::HP,
+        RouteTarget::Default => theme::DEFAULT_ROUTE,
+    };
+
+    let mut handle_resp = None;
+    let frame_resp = Frame::new()
+        .fill(theme::BG_STRIP)
+        .stroke(Stroke::new(
+            1.0_f32,
+            if is_drag_source {
+                theme::OK
+            } else {
+                theme::BORDER
+            },
+        ))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::symmetric(10, 7))
+        .show(ui, |ui| {
+            ui.set_width((ui.available_width() - 2.0).max(320.0));
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+
+                handle_resp = Some(draw_drag_grip(ui));
+                if draw_pin_star(ui, is_pinned).clicked() {
+                    actions.toggle_pin = Some(s.exe_name.to_lowercase());
+                }
+
+                // Nombre + puntito verde si suena
+                ui.allocate_ui_with_layout(
+                    Vec2::new(108.0, 22.0),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.x = 5.0;
+                        if s.is_playing {
+                            let (d, _) = ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
+                            ui.painter().circle_filled(d.center(), 2.8, theme::OK);
+                        }
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&s.display_name)
+                                    .font(theme::semibold(12.5))
+                                    .color(theme::TEXT_PRIMARY),
+                            )
+                            .truncate(),
+                        );
+                    },
+                );
+
+                // Selector D | P | A
+                Frame::new()
+                    .fill(theme::BG_CONTROL)
+                    .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                    .corner_radius(CornerRadius::same(5))
+                    .inner_margin(Margin::same(2))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            for target in [
+                                RouteTarget::Default,
+                                RouteTarget::Speakers,
+                                RouteTarget::Headphones,
+                            ] {
+                                let active = s.route == target;
+                                let (bg, fg) = if active {
+                                    match target {
+                                        RouteTarget::Default => {
+                                            (theme::DEFAULT_SEG_BG, theme::TEXT_PRIMARY)
+                                        }
+                                        RouteTarget::Speakers => (theme::SPK_SOFT, theme::SPK),
+                                        RouteTarget::Headphones => (theme::HP_SOFT, theme::HP),
+                                    }
+                                } else {
+                                    (Color32::TRANSPARENT, theme::TEXT_MUTED)
+                                };
+                                let btn = egui::Button::new(
+                                    RichText::new(target.short_label())
+                                        .font(theme::bold(10.0))
+                                        .color(fg),
+                                )
+                                .fill(bg)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(CornerRadius::same(3));
+                                if ui
+                                    .add_enabled_ui(routing_supported, |ui| {
+                                        ui.add_sized(Vec2::new(24.0, 18.0), btn)
+                                    })
+                                    .inner
+                                    .on_hover_text(target.display_name())
+                                    .clicked()
+                                {
+                                    actions.app_route = Some((s.exe_name.clone(), target));
+                                }
+                            }
+                        });
+                    });
+
+                // Botones derecha: MUTE, -/+, porcentaje (el slider toma el espacio restante)
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+
+                    let mute_btn = egui::Button::new(
+                        RichText::new(if s.muted { "MUTED" } else { "MUTE" })
+                            .font(theme::bold(9.5))
+                            .color(if s.muted {
+                                theme::DANGER
+                            } else {
+                                theme::TEXT_MUTED
+                            }),
+                    )
+                    .fill(if s.muted {
+                        theme::DANGER_SOFT
+                    } else {
+                        theme::BG_KNOB_INNER
+                    })
+                    .stroke(Stroke::new(
+                        1.0_f32,
+                        if s.muted {
+                            theme::DANGER_BORDER
+                        } else {
+                            theme::BORDER
+                        },
+                    ))
+                    .corner_radius(CornerRadius::same(5));
+                    if ui.add_sized(Vec2::new(50.0, 21.0), mute_btn).clicked() {
+                        actions.app_mute = Some((s.exe_name.clone(), !s.muted));
+                    }
+
+                    let plus = egui::Button::new(
+                        RichText::new("+")
+                            .font(theme::bold(12.0))
+                            .color(theme::TEXT_MUTED),
+                    )
+                    .fill(theme::BG_KNOB_INNER)
+                    .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                    .corner_radius(CornerRadius::same(5));
+                    if ui
+                        .add_sized(Vec2::new(22.0, 20.0), plus)
+                        .on_hover_text(format!("+{step}%"))
+                        .clicked()
+                    {
+                        actions.app_vol = Some((s.exe_name.clone(), s.volume.saturating_add(step).min(100)));
+                    }
+
+                    let minus = egui::Button::new(
+                        RichText::new("−")
+                            .font(theme::bold(12.0))
+                            .color(theme::TEXT_MUTED),
+                    )
+                    .fill(theme::BG_KNOB_INNER)
+                    .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                    .corner_radius(CornerRadius::same(5));
+                    if ui
+                        .add_sized(Vec2::new(22.0, 20.0), minus)
+                        .on_hover_text(format!("-{step}%"))
+                        .clicked()
+                    {
+                        actions.app_vol = Some((s.exe_name.clone(), s.volume.saturating_sub(step)));
+                    }
+
+                    ui.add_sized(
+                        [34.0, 20.0],
+                        egui::Label::new(
+                            RichText::new(format!("{}%", s.volume))
+                                .font(theme::bold(11.0))
+                                .color(if s.muted {
+                                    theme::TEXT_DIM
+                                } else {
+                                    theme::TEXT_PRIMARY
+                                }),
+                        ),
+                    );
+
+                    // Slider horizontal vectorial que se estira para llenar TODO el ancho sobrante
+                    let bar_w = ui.available_width().max(60.0);
+                    let (bar_rect, bar_resp) =
+                        ui.allocate_exact_size(Vec2::new(bar_w, 20.0), Sense::click_and_drag());
+                    let active_col = if s.muted {
+                        Color32::from_rgb(0x4B, 0x55, 0x63)
+                    } else {
+                        accent
+                    };
+
+                    if bar_resp.dragged() || bar_resp.clicked() {
+                        if let Some(ptr) = bar_resp.interact_pointer_pos() {
+                            let t = ((ptr.x - bar_rect.left()) / bar_rect.width()).clamp(0.0, 1.0);
+                            let nv = (t * 100.0).round() as u8;
+                            if nv != s.volume {
+                                actions.app_vol = Some((s.exe_name.clone(), nv));
+                            }
+                        }
+                    }
+                    if bar_resp.hovered() {
+                        let scroll_y = ui.input(|i| i.smooth_scroll_delta.y);
+                        if scroll_y.abs() > 0.5 {
+                            let dir = if scroll_y > 0.0 { 1 } else { -1 };
+                            let v = (s.volume as i32 + dir * step.max(1) as i32).clamp(0, 100) as u8;
+                            if v != s.volume {
+                                actions.app_vol = Some((s.exe_name.clone(), v));
+                            }
+                        }
+                    }
+
+                    if ui.is_rect_visible(bar_rect) {
+                        let cy = bar_rect.center().y;
+                        let track_rect = egui::Rect::from_min_max(
+                            Pos2::new(bar_rect.left(), cy - 2.5),
+                            Pos2::new(bar_rect.right(), cy + 2.5),
+                        );
+                        ui.painter()
+                            .rect_filled(track_rect, CornerRadius::same(99), theme::TRACK_BG);
+
+                        let frac = s.volume as f32 / 100.0;
+                        let fill_x = bar_rect.left() + bar_rect.width() * frac;
+                        let fill_rect = egui::Rect::from_min_max(
+                            Pos2::new(bar_rect.left(), cy - 2.5),
+                            Pos2::new(fill_x, cy + 2.5),
+                        );
+                        ui.painter()
+                            .rect_filled(fill_rect, CornerRadius::same(99), active_col);
+
+                        let thumb_r = if bar_resp.hovered() || bar_resp.dragged() {
+                            6.5
+                        } else {
+                            5.5
+                        };
+                        ui.painter()
+                            .circle_filled(Pos2::new(fill_x, cy), thumb_r, active_col);
+                    }
+                });
+            });
+        });
+
+    (
+        frame_resp.response.rect,
+        handle_resp.expect("drag handle creado"),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn show_app_strip(
     ui: &mut Ui,
     s: &AppSession,
-    compact: bool,
     step: u8,
     is_pinned: bool,
     is_drag_source: bool,
@@ -634,8 +1008,8 @@ fn show_app_strip(
     strip_height: f32,
     actions: &mut ConsoleActions,
 ) -> (egui::Rect, egui::Response) {
-    let width = if compact { 88.0 } else { 102.0 };
-    let knob_size = if compact { 66.0 } else { 76.0 };
+    let width = 102.0;
+    let knob_size = 76.0;
     let accent = match s.route {
         RouteTarget::Speakers => theme::SPK,
         RouteTarget::Headphones => theme::HP,
@@ -659,7 +1033,7 @@ fn show_app_strip(
             ui.set_width(width);
             ui.set_min_height(strip_height - 18.0);
             ui.vertical_centered(|ui| {
-                ui.spacing_mut().item_spacing.y = if compact { 5.5 } else { 6.5 };
+                ui.spacing_mut().item_spacing.y = 6.5;
 
                 // Barra superior: grip vectorial y estrella vectorial
                 ui.horizontal(|ui| {
@@ -699,16 +1073,14 @@ fn show_app_strip(
                     );
                 });
 
-                if !compact {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(&s.exe_name)
-                                .size(9.5)
-                                .color(theme::TEXT_MUTED),
-                        )
-                        .truncate(),
-                    );
-                }
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(&s.exe_name)
+                            .size(9.5)
+                            .color(theme::TEXT_MUTED),
+                    )
+                    .truncate(),
+                );
 
                 // Selector segmentado D | P | A
                 Frame::new()

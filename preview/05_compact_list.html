@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preview 5 — Modo Compacto (Lista Horizontal)</title>
+  <style>
+    :root {
+      --bg-canvas: #07080a;
+      --win-bg: #101216;
+      --strip: #171920;
+      --strip-master: #1a1d26;
+      --border: #272c38;
+      --text: #eef1f6;
+      --muted: #8892a4;
+      --dim: #677185;
+      --spk: #fb923c;
+      --spk-soft: rgba(251, 146, 60, 0.16);
+      --hp: #38bdf8;
+      --hp-soft: rgba(56, 189, 248, 0.16);
+      --ok: #34d399;
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.16);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg-canvas);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      gap: 14px;
+    }
+    .back-bar {
+      width: 860px; max-width: 100%;
+      display: flex; justify-content: space-between; font-size: 12px; color: var(--muted);
+    }
+    .back-bar a { color: #67d4ff; text-decoration: none; }
+
+    .window {
+      width: 860px; max-width: 100%;
+      background: var(--win-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 28px 72px rgba(0, 0, 0, 0.75);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 14px; background: #14171e; border-bottom: 1px solid var(--border); gap: 10px;
+    }
+    .brand { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+    .profile-bar { display: flex; gap: 6px; }
+    .p-btn {
+      padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--strip); color: var(--muted); font-size: 11.5px; cursor: pointer;
+    }
+    .tool-btn {
+      padding: 5px 9px; border-radius: 6px; border: 1px solid var(--border);
+      background: transparent; color: var(--muted); font-size: 11.5px; cursor: pointer;
+    }
+    .tool-btn.active { color: #a5f3fc; background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.45); }
+
+    .filterbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 14px; background: #12141a; border-bottom: 1px solid #1f2430;
+      font-size: 11px; color: var(--muted); gap: 8px;
+    }
+    .filter-group { display: flex; align-items: center; gap: 6px; }
+    .search-in {
+      background: #0c0e13; border: 1px solid var(--border); color: var(--text);
+      border-radius: 6px; padding: 4px 8px; font-size: 11px; width: 145px; outline: none;
+    }
+
+    .console-shell {
+      display: flex; align-items: stretch; padding: 14px; gap: 10px; min-height: 295px;
+    }
+    .masters-pane { display: flex; gap: 10px; flex-shrink: 0; }
+    .divider { width: 1px; background: var(--border); margin: 4px 1px; flex-shrink: 0; }
+
+    .strip.master {
+      width: 122px; background: var(--strip-master); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 9px; display: flex; flex-direction: column;
+      align-items: center; gap: 8px;
+    }
+    .strip.master.is-default.hp { border-color: rgba(56, 189, 248, 0.65); }
+    .strip-tag { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+    .strip-name { font-size: 12.5px; font-weight: 600; }
+    .strip-sub { font-size: 10px; color: var(--muted); }
+    .def-pill {
+      font-size: 10px; font-weight: 600; padding: 3px 9px; border-radius: 99px;
+      border: 1px solid var(--border); background: transparent; color: var(--muted);
+    }
+    .is-default.hp .def-pill { background: var(--hp-soft); color: var(--hp); border-color: rgba(56, 189, 248, 0.5); }
+    .knob-fake {
+      width: 72px; height: 72px; border-radius: 50%; border: 5px solid #262b36;
+      display: grid; place-items: center; font-size: 13px; font-weight: 700; background: #101217;
+    }
+    .step-row { display: flex; align-items: center; gap: 5px; }
+    .step-btn {
+      width: 22px; height: 20px; border-radius: 5px; border: 1px solid var(--border);
+      background: #101217; color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .step-btn:hover { color: var(--text); border-color: #3d465c; }
+    .mute-btn {
+      padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: #101217; color: var(--muted); font-size: 10px; font-weight: 700; cursor: pointer;
+    }
+    .mute-btn.muted { background: var(--danger-soft); border-color: rgba(248, 113, 113, 0.55); color: var(--danger); }
+
+    /* === MODO COMPACTO: LISTA HORIZONTAL === */
+    .apps-list {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+      max-height: 290px;
+      padding-right: 4px;
+    }
+    .app-row {
+      background: var(--strip);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      display: grid;
+      grid-template-columns: 18px 18px 115px 88px 1fr 78px 54px;
+      align-items: center;
+      gap: 8px;
+    }
+    .app-row:hover { border-color: #363e52; }
+    .grip { color: #556075; cursor: grab; font-size: 12px; text-align: center; }
+    .star { color: #556075; cursor: pointer; font-size: 12px; text-align: center; }
+    .star.pinned { color: #fbbf24; }
+    .row-name { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; min-width: 0; }
+    .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+
+    .route-seg {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      background: #0e1015; border: 1px solid var(--border); border-radius: 5px; padding: 2px; gap: 2px;
+    }
+    .route-seg button {
+      border: none; background: transparent; color: var(--muted);
+      font-size: 10px; font-weight: 700; padding: 3px 0; border-radius: 3px; cursor: pointer;
+    }
+    .route-seg button.active.def { background: #293040; color: var(--text); }
+    .route-seg button.active.spk { background: var(--spk-soft); color: var(--spk); }
+    .route-seg button.active.hp { background: var(--hp-soft); color: var(--hp); }
+
+    /* Slider horizontal fino con porcentaje */
+    .vol-bar-wrap { display: flex; align-items: center; gap: 8px; }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 5px;
+      border-radius: 99px; background: #262b36; outline: none; cursor: pointer;
+    }
+    input[type="range"].spk::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--spk);
+    }
+    input[type="range"].hp::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--hp);
+    }
+    input[type="range"].def::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #cbd5e1;
+    }
+    .vol-pct { font-size: 11px; font-weight: 700; width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+
+    /* Normal knobs preview */
+    .apps-cards {
+      flex: 1; display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px;
+    }
+    .card {
+      width: 114px; flex-shrink: 0; background: var(--strip); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 8px; display: flex; flex-direction: column;
+      align-items: center; gap: 8px;
+    }
+
+    .foot {
+      padding: 8px 14px; background: #14171e; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; font-size: 11px; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="back-bar">
+    <a href="index.html">← Volver a previews</a>
+    <span>Propuesta: Modo Compacto = Lista Horizontal (entran 7+ apps sin scroll)</span>
+  </div>
+
+  <div class="window">
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span>Sound Dashboard</div>
+      <div class="profile-bar">
+        <button class="p-btn">Música + Discord</button>
+        <button class="p-btn">Todo Auriculares</button>
+        <button class="p-btn">Solo Parlantes</button>
+      </div>
+      <div style="display:flex; gap:4px;">
+        <button class="tool-btn">↻</button>
+        <button class="tool-btn">Perfiles</button>
+        <button class="tool-btn">Ajustes</button>
+        <button class="tool-btn">—</button>
+      </div>
+    </div>
+
+    <div class="filterbar">
+      <div class="filter-group">
+        <input class="search-in" placeholder="Filtrar app..." />
+        <button class="tool-btn">Solo con audio</button>
+        <button class="tool-btn active" id="btn-compact" onclick="toggleCompact()">Compacto</button>
+      </div>
+      <span id="count-lbl">7 de 7 apps</span>
+    </div>
+
+    <div class="console-shell">
+      <div class="masters-pane">
+        <div class="strip master spk">
+          <div class="strip-tag" style="color:var(--spk);">Master</div>
+          <div class="strip-name">Parlantes</div>
+          <div class="strip-sub">Sistema</div>
+          <button class="def-pill">Usar</button>
+          <div class="knob-fake" style="border-color:#fb923c66;">20%</div>
+          <div class="step-row">
+            <button class="step-btn">−</button>
+            <span style="font-size:9.5px;color:var(--dim);">5%</span>
+            <button class="step-btn">+</button>
+          </div>
+          <button class="mute-btn" style="width:100%;">MUTE</button>
+        </div>
+
+        <div class="strip master hp is-default">
+          <div class="strip-tag" style="color:var(--hp);">Master</div>
+          <div class="strip-name">Auriculares</div>
+          <div class="strip-sub">Auriculares USB</div>
+          <button class="def-pill">DEFAULT</button>
+          <div class="knob-fake" style="border-color:#38bdf888;">10%</div>
+          <div class="step-row">
+            <button class="step-btn">−</button>
+            <span style="font-size:9.5px;color:var(--dim);">5%</span>
+            <button class="step-btn">+</button>
+          </div>
+          <button class="mute-btn" style="width:100%;">MUTE</button>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div id="apps-area" style="flex:1; min-width:0; display:flex;"></div>
+    </div>
+
+    <div class="foot">
+      <span>Probá apretar <strong>Compacto</strong> arriba para alternar entre Tarjetas (Knobs) y Lista Horizontal</span>
+      <span style="color:var(--ok);">Enrutamiento Win11 OK</span>
+    </div>
+  </div>
+
+  <script>
+    let compact = true;
+    const apps = [
+      { id: "discord", name: "Discord", vol: 90, muted: false, route: "hp",  active: true,  pinned: true },
+      { id: "unity",   name: "Unity",   vol: 100, muted: false, route: "def", active: false, pinned: true },
+      { id: "chrome",  name: "Chrome",  vol: 65, muted: false, route: "spk", active: true,  pinned: false },
+      { id: "spotify", name: "Spotify", vol: 55, muted: false, route: "spk", active: true,  pinned: false },
+      { id: "steam",   name: "Steam",   vol: 30, muted: true,  route: "hp",  active: false, pinned: false },
+      { id: "obs",     name: "OBS",     vol: 80, muted: false, route: "def", active: true,  pinned: false },
+      { id: "vlc",     name: "VLC",     vol: 70, muted: false, route: "spk", active: false, pinned: false }
+    ];
+
+    function render() {
+      const area = document.getElementById("apps-area");
+      document.getElementById("btn-compact").classList.toggle("active", compact);
+      if (compact) {
+        area.innerHTML = `<div class="apps-list">${apps.map(a => `
+          <div class="app-row">
+            <span class="grip">⋮⋮</span>
+            <span class="star ${a.pinned ? 'pinned' : ''}" onclick="togglePin('${a.id}')">${a.pinned ? '★' : '☆'}</span>
+            <span class="row-name">${a.active ? '<span class="live-dot"></span>' : ''}${a.name}</span>
+            <div class="route-seg">
+              <button class="${a.route==='def'?'active def':''}" onclick="setRoute('${a.id}','def')">D</button>
+              <button class="${a.route==='spk'?'active spk':''}" onclick="setRoute('${a.id}','spk')">P</button>
+              <button class="${a.route==='hp'?'active hp':''}" onclick="setRoute('${a.id}','hp')">A</button>
+            </div>
+            <div class="vol-bar-wrap">
+              <input type="range" class="${a.route}" min="0" max="100" value="${a.vol}" oninput="setVol('${a.id}', this.value)" />
+              <span class="vol-pct">${a.vol}%</span>
+            </div>
+            <div class="step-row">
+              <button class="step-btn" onclick="stepVol('${a.id}',-5)">−</button>
+              <button class="step-btn" onclick="stepVol('${a.id}',5)">+</button>
+            </div>
+            <button class="mute-btn ${a.muted?'muted':''}" onclick="toggleMute('${a.id}')">${a.muted?'MUTED':'MUTE'}</button>
+          </div>
+        `).join("")}</div>`;
+      } else {
+        area.innerHTML = `<div class="apps-cards">${apps.map(a => `
+          <div class="card">
+            <span style="font-size:12px;font-weight:600;">${a.name}</span>
+            <div class="route-seg" style="width:100%;">
+              <button class="${a.route==='def'?'active def':''}" onclick="setRoute('${a.id}','def')">D</button>
+              <button class="${a.route==='spk'?'active spk':''}" onclick="setRoute('${a.id}','spk')">P</button>
+              <button class="${a.route==='hp'?'active hp':''}" onclick="setRoute('${a.id}','hp')">A</button>
+            </div>
+            <div class="knob-fake" style="width:66px;height:66px;">${a.vol}%</div>
+            <div class="step-row">
+              <button class="step-btn" onclick="stepVol('${a.id}',-5)">−</button>
+              <button class="step-btn" onclick="stepVol('${a.id}',5)">+</button>
+            </div>
+            <button class="mute-btn ${a.muted?'muted':''}" style="width:100%;" onclick="toggleMute('${a.id}')">${a.muted?'MUTED':'MUTE'}</button>
+          </div>
+        `).join("")}</div>`;
+      }
+    }
+
+    function toggleCompact() { compact = !compact; render(); }
+    function setRoute(id, r) { apps.find(a => a.id === id).route = r; render(); }
+    function setVol(id, v) { apps.find(a => a.id === id).vol = Number(v); render(); }
+    function stepVol(id, d) { const a = apps.find(x => x.id === id); a.vol = Math.max(0, Math.min(100, a.vol + d)); render(); }
+    function toggleMute(id) { const a = apps.find(x => x.id === id); a.muted = !a.muted; render(); }
+    function togglePin(id) { const a = apps.find(x => x.id === id); a.pinned = !a.pinned; render(); }
+    render();
+  </script>
+</body>
+</html>
