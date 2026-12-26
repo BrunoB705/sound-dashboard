@@ -20,13 +20,18 @@ pub struct TrayIcon {
 
 impl TrayIcon {
     pub fn add(hwnd: HWND, tooltip: &str) -> Result<Self, windows::core::Error> {
+        let hinstance = unsafe { windows::Win32::System::LibraryLoader::GetModuleHandleW(None).unwrap_or_default() };
+        let hicon = unsafe {
+            LoadIconW(hinstance, PCWSTR(1 as *const u16))
+                .or_else(|_| LoadIconW(None, IDI_APPLICATION))?
+        };
         let mut data = NOTIFYICONDATAW {
             cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
             hWnd: hwnd,
             uID: 1,
             uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
             uCallbackMessage: WM_TRAYICON,
-            hIcon: unsafe { LoadIconW(None, IDI_APPLICATION)? },
+            hIcon: hicon,
             ..Default::default()
         };
 
