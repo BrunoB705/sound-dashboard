@@ -5,7 +5,10 @@ pub mod theme;
 
 use crate::audio::{AppSession, AudioSnapshot};
 use crate::config::{AppConfig, RouteTarget};
-use egui::{Align, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, Vec2};
+use egui::{
+    Align, Align2, Color32, CornerRadius, Frame, Layout, Margin, Pos2, RichText, Sense, Stroke,
+    Ui, Vec2,
+};
 use knob::{rotary_knob, step_buttons};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +34,72 @@ pub struct ConsoleActions {
     pub config_changed: bool,
 }
 
+/// Botón estilizado oscuro (idéntico a `.tool-btn` del HTML).
+fn tool_btn(ui: &mut Ui, label: &str, active: bool) -> egui::Response {
+    let (bg, border, fg) = if active {
+        (theme::HP_SOFT, theme::HP_BORDER, Color32::from_rgb(0xA5, 0xF3, 0xFC))
+    } else {
+        (Color32::TRANSPARENT, theme::BORDER, theme::TEXT_MUTED)
+    };
+    let btn = egui::Button::new(RichText::new(label).size(11.5).color(fg))
+        .fill(bg)
+        .stroke(Stroke::new(1.0_f32, border))
+        .corner_radius(CornerRadius::same(6));
+    ui.add(btn)
+}
+
+/// Grip vectorial de 6 puntitos (2×3) — no depende de ningún glifo de fuente.
+fn draw_drag_grip(ui: &mut Ui) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(14.0, 14.0), Sense::drag());
+    if ui.is_rect_visible(rect) {
+        let col = if resp.hovered() || resp.dragged() {
+            theme::TEXT_PRIMARY
+        } else {
+            Color32::from_rgb(0x55, 0x60, 0x75)
+        };
+        let cx = rect.center().x;
+        let cy = rect.center().y;
+        for dx in [-2.2_f32, 2.2_f32] {
+            for dy in [-3.8_f32, 0.0_f32, 3.8_f32] {
+                ui.painter().circle_filled(Pos2::new(cx + dx, cy + dy), 1.15, col);
+            }
+        }
+    }
+    resp.on_hover_text("Arrastrá para reordenar")
+        .on_hover_cursor(egui::CursorIcon::Grab)
+}
+
+/// Estrella vectorial para fijar apps al inicio (no depende de glifos Unicode).
+fn draw_pin_star(ui: &mut Ui, pinned: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(14.0, 14.0), Sense::click());
+    if ui.is_rect_visible(rect) {
+        let center = rect.center();
+        let outer_r = 5.4_f32;
+        let inner_r = 2.3_f32;
+        let mut pts = Vec::with_capacity(10);
+        for i in 0..10 {
+            let angle = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
+            let r = if i % 2 == 0 { outer_r } else { inner_r };
+            pts.push(Pos2::new(center.x + r * angle.cos(), center.y + r * angle.sin()));
+        }
+        if pinned {
+            ui.painter()
+                .add(egui::Shape::convex_polygon(pts, theme::GOLD, Stroke::NONE));
+        } else {
+            let stroke_col = if resp.hovered() {
+                theme::TEXT_PRIMARY
+            } else {
+                Color32::from_rgb(0x55, 0x60, 0x75)
+            };
+            ui.painter().add(egui::Shape::closed_line(
+                pts,
+                Stroke::new(1.1_f32, stroke_col),
+            ));
+        }
+    }
+    resp.on_hover_text("Fijar al inicio")
+}
+
 pub fn show_topbar(
     ui: &mut Ui,
     cfg: &AppConfig,
@@ -39,26 +108,28 @@ pub fn show_topbar(
 ) {
     Frame::new()
         .fill(theme::BG_TOPBAR)
-        .inner_margin(Margin::symmetric(14, 10))
+        .inner_margin(Margin::symmetric(14, 11))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                // Brand + live green dot
+                ui.spacing_mut().item_spacing.x = 7.0;
+
+                // Logo + punto verde
                 let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
                 ui.painter().circle_filled(dot_rect.center(), 3.6, theme::OK);
                 ui.label(
                     RichText::new("Sound Dashboard")
-                        .size(13.0)
-                        .strong()
+                        .font(theme::semibold(13.0))
                         .color(theme::TEXT_PRIMARY),
                 );
-                ui.add_space(12.0);
+                ui.add_space(10.0);
 
-                // Barra de perfiles 1-clic
+                // Perfiles 1-clic
                 for (idx, p) in cfg.profiles.iter().take(4).enumerate() {
-                    let is_active = cfg.active_profile == Some(idx) && *view == ActiveView::Console;
+                    let is_active =
+                        cfg.active_profile == Some(idx) && *view == ActiveView::Console;
                     let btn = egui::Button::new(
                         RichText::new(&p.name).size(11.5).color(if is_active {
-                            theme::OK
+                            theme::OK_TEXT
                         } else {
                             theme::TEXT_MUTED
                         }),
@@ -69,9 +140,9 @@ pub fn show_topbar(
                         theme::BG_STRIP
                     })
                     .stroke(Stroke::new(
-                        1.0,
+                        1.0_f32,
                         if is_active {
-                            theme::OK
+                            theme::OK_BORDER
                         } else {
                             theme::BORDER
                         },
@@ -85,18 +156,15 @@ pub fn show_topbar(
                 }
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui
-                        .button("—")
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    if tool_btn(ui, "—", false)
                         .on_hover_text("Ocultar en la bandeja del sistema")
                         .clicked()
                     {
                         actions.minimize_to_tray = true;
                     }
                     let settings_active = *view == ActiveView::Settings;
-                    if ui
-                        .selectable_label(settings_active, "Ajustes")
-                        .clicked()
-                    {
+                    if tool_btn(ui, "Ajustes", settings_active).clicked() {
                         *view = if settings_active {
                             ActiveView::Console
                         } else {
@@ -104,22 +172,29 @@ pub fn show_topbar(
                         };
                     }
                     let prof_active = *view == ActiveView::Profiles;
-                    if ui
-                        .selectable_label(prof_active, "Perfiles")
-                        .clicked()
-                    {
+                    if tool_btn(ui, "Perfiles", prof_active).clicked() {
                         *view = if prof_active {
                             ActiveView::Console
                         } else {
                             ActiveView::Profiles
                         };
                     }
-                    if ui.button("↻").on_hover_text("Refrescar sesiones").clicked() {
+                    if tool_btn(ui, "↻", false)
+                        .on_hover_text("Refrescar sesiones")
+                        .clicked()
+                    {
                         actions.refresh = true;
                     }
                 });
             });
         });
+
+    // Borde inferior fino
+    let rect = ui.max_rect();
+    ui.painter().line_segment(
+        [Pos2::new(rect.left(), rect.bottom()), Pos2::new(rect.right(), rect.bottom())],
+        Stroke::new(1.0_f32, theme::BORDER),
+    );
 }
 
 pub fn show_filterbar(
@@ -136,21 +211,37 @@ pub fn show_filterbar(
         .inner_margin(Margin::symmetric(14, 7))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(search)
-                        .hint_text("Filtrar app...")
-                        .desired_width(145.0),
-                );
-                if ui
-                    .selectable_label(cfg.active_only, "Solo con audio")
+                ui.spacing_mut().item_spacing.x = 6.0;
+
+                // Input de búsqueda oscuro explícito
+                Frame::new()
+                    .fill(theme::BG_INPUT)
+                    .stroke(Stroke::new(1.0_f32, theme::BORDER))
+                    .corner_radius(CornerRadius::same(6))
+                    .inner_margin(Margin::symmetric(8, 3))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(search)
+                                .frame(false)
+                                .hint_text(
+                                    RichText::new("Filtrar app...")
+                                        .size(11.0)
+                                        .color(theme::TEXT_DIM),
+                                )
+                                .text_color(theme::TEXT_PRIMARY)
+                                .font(egui::FontId::proportional(11.5))
+                                .desired_width(135.0),
+                        );
+                    });
+
+                if tool_btn(ui, "Solo con audio", cfg.active_only)
                     .on_hover_text("Mostrar solo apps reproduciendo audio ahora")
                     .clicked()
                 {
                     cfg.active_only = !cfg.active_only;
                     actions.config_changed = true;
                 }
-                if ui
-                    .selectable_label(cfg.compact_mode, "Compacto")
+                if tool_btn(ui, "Compacto", cfg.compact_mode)
                     .on_hover_text("Tarjetas más angostas para ver más apps a la vez")
                     .clicked()
                 {
@@ -159,12 +250,20 @@ pub fn show_filterbar(
                 }
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.small_button("›").on_hover_text("Desplazar derecha").clicked() {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    if tool_btn(ui, "›", false)
+                        .on_hover_text("Desplazar derecha")
+                        .clicked()
+                    {
                         *scroll_delta += 240.0;
                     }
-                    if ui.small_button("‹").on_hover_text("Desplazar izquierda").clicked() {
+                    if tool_btn(ui, "‹", false)
+                        .on_hover_text("Desplazar izquierda")
+                        .clicked()
+                    {
                         *scroll_delta -= 240.0;
                     }
+                    ui.add_space(4.0);
                     ui.label(
                         RichText::new(format!("{visible_count} de {total_count} apps"))
                             .size(11.0)
@@ -173,6 +272,12 @@ pub fn show_filterbar(
                 });
             });
         });
+
+    let rect = ui.max_rect();
+    ui.painter().line_segment(
+        [Pos2::new(rect.left(), rect.bottom()), Pos2::new(rect.right(), rect.bottom())],
+        Stroke::new(1.0_f32, theme::BORDER_SUBTLE),
+    );
 }
 
 pub fn show_console(
@@ -196,6 +301,8 @@ pub fn show_console(
         })
         .collect();
 
+    const STRIP_HEIGHT: f32 = 258.0;
+
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
 
@@ -211,7 +318,7 @@ pub fn show_console(
                 .unwrap_or(theme::TEXT_DIM);
 
             let (rail_rect, rail_resp) =
-                ui.allocate_exact_size(Vec2::new(34.0, 266.0), Sense::click());
+                ui.allocate_exact_size(Vec2::new(34.0, STRIP_HEIGHT), Sense::click());
             if ui.is_rect_visible(rail_rect) {
                 let p = ui.painter();
                 let border = if rail_resp.hovered() {
@@ -223,36 +330,34 @@ pub fn show_console(
                     rail_rect,
                     CornerRadius::same(10),
                     theme::BG_MASTER,
-                    Stroke::new(1.0, border),
+                    Stroke::new(1.0_f32, border),
                     egui::StrokeKind::Inside,
                 );
                 p.text(
-                    egui::pos2(rail_rect.center().x, rail_rect.top() + 18.0),
-                    egui::Align2::CENTER_CENTER,
+                    Pos2::new(rail_rect.center().x, rail_rect.top() + 18.0),
+                    Align2::CENTER_CENTER,
                     "›",
-                    egui::FontId::proportional(16.0),
+                    theme::bold(16.0),
                     theme::TEXT_MUTED,
                 );
-                // Etiqueta compacta vertical M-A-S-T-E-R
                 let letters = ["M", "A", "S", "T", "E", "R"];
-                let start_y = rail_rect.center().y - 36.0;
+                let start_y = rail_rect.center().y - 34.0;
                 for (i, ch) in letters.iter().enumerate() {
                     p.text(
-                        egui::pos2(rail_rect.center().x, start_y + i as f32 * 13.5),
-                        egui::Align2::CENTER_CENTER,
+                        Pos2::new(rail_rect.center().x, start_y + i as f32 * 13.0),
+                        Align2::CENTER_CENTER,
                         *ch,
-                        egui::FontId::proportional(9.5),
+                        theme::bold(9.5),
                         theme::TEXT_MUTED,
                     );
                 }
-                // 2 puntitos de estado (Parlantes / Auriculares)
                 p.circle_filled(
-                    egui::pos2(rail_rect.center().x, rail_rect.bottom() - 28.0),
+                    Pos2::new(rail_rect.center().x, rail_rect.bottom() - 28.0),
                     4.0,
                     spk_col,
                 );
                 p.circle_filled(
-                    egui::pos2(rail_rect.center().x, rail_rect.bottom() - 14.0),
+                    Pos2::new(rail_rect.center().x, rail_rect.bottom() - 14.0),
                     4.0,
                     hp_col,
                 );
@@ -274,6 +379,7 @@ pub fn show_console(
                 theme::SPK_BORDER,
                 cfg.volume_step,
                 "master_spk",
+                STRIP_HEIGHT,
                 actions,
             );
             show_master_strip(
@@ -285,16 +391,17 @@ pub fn show_console(
                 theme::HP_BORDER,
                 cfg.volume_step,
                 "master_hp",
+                STRIP_HEIGHT,
                 actions,
             );
 
             // Botón angosto para contraer Master
-            let btn = egui::Button::new(RichText::new("‹").size(15.0).color(theme::TEXT_MUTED))
+            let btn = egui::Button::new(RichText::new("‹").size(14.0).color(theme::TEXT_MUTED))
                 .fill(theme::BG_TOPBAR)
-                .stroke(Stroke::new(1.0, theme::BORDER))
+                .stroke(Stroke::new(1.0_f32, theme::BORDER))
                 .corner_radius(CornerRadius::same(6));
             if ui
-                .add_sized(Vec2::new(20.0, 266.0), btn)
+                .add_sized(Vec2::new(19.0, STRIP_HEIGHT), btn)
                 .on_hover_text("Contraer sección Master")
                 .clicked()
             {
@@ -304,10 +411,10 @@ pub fn show_console(
         }
 
         // Separador vertical
-        let (sep_rect, _) = ui.allocate_exact_size(Vec2::new(1.0, 266.0), Sense::hover());
+        let (sep_rect, _) = ui.allocate_exact_size(Vec2::new(1.0, STRIP_HEIGHT), Sense::hover());
         ui.painter().line_segment(
             [sep_rect.center_top(), sep_rect.center_bottom()],
-            Stroke::new(1.0, theme::BORDER),
+            Stroke::new(1.0_f32, theme::BORDER),
         );
 
         // Área de aplicaciones con scroll horizontal
@@ -324,23 +431,26 @@ pub fn show_console(
                     ui.spacing_mut().item_spacing.x = 10.0;
 
                     if visible.is_empty() {
-                        ui.add_space(20.0);
-                        ui.label(
-                            RichText::new("No hay aplicaciones con sesiones de audio visibles.")
-                                .color(theme::TEXT_MUTED)
-                                .size(12.5),
-                        );
+                        ui.add_space(16.0);
+                        ui.vertical(|ui| {
+                            ui.add_space(STRIP_HEIGHT * 0.42);
+                            ui.label(
+                                RichText::new("No hay aplicaciones con sesiones de audio visibles.")
+                                    .color(theme::TEXT_MUTED)
+                                    .size(12.5),
+                            );
+                        });
                     }
 
                     let drag_id = egui::Id::new("dragging_app_exe");
-                    let currently_dragging: Option<String> =
-                        ui.data(|d| d.get_temp(drag_id));
+                    let currently_dragging: Option<String> = ui.data(|d| d.get_temp(drag_id));
                     let mut dropped_pair: Option<(String, String)> = None;
 
                     for s in &visible {
                         let exe_key = s.exe_name.to_lowercase();
                         let is_pinned = cfg.pinned_apps.contains(&exe_key);
-                        let is_drag_source = currently_dragging.as_deref() == Some(exe_key.as_str());
+                        let is_drag_source =
+                            currently_dragging.as_deref() == Some(exe_key.as_str());
 
                         let (strip_rect, handle_resp) = show_app_strip(
                             ui,
@@ -350,6 +460,7 @@ pub fn show_console(
                             is_pinned,
                             is_drag_source,
                             snap.routing_supported,
+                            STRIP_HEIGHT,
                             actions,
                         );
 
@@ -363,7 +474,7 @@ pub fn show_console(
                                         ui.painter().rect_stroke(
                                             strip_rect,
                                             CornerRadius::same(10),
-                                            Stroke::new(1.5, theme::OK),
+                                            Stroke::new(1.5_f32, theme::OK),
                                             egui::StrokeKind::Inside,
                                         );
                                         if ui.input(|i| i.pointer.any_released()) {
@@ -378,7 +489,9 @@ pub fn show_console(
                     if let Some(pair) = dropped_pair {
                         actions.reorder_apps = Some(pair);
                         ui.data_mut(|d| d.remove::<String>(drag_id));
-                    } else if ui.input(|i| i.pointer.any_released()) && currently_dragging.is_some() {
+                    } else if ui.input(|i| i.pointer.any_released())
+                        && currently_dragging.is_some()
+                    {
                         ui.data_mut(|d| d.remove::<String>(drag_id));
                     }
                 });
@@ -393,11 +506,12 @@ fn show_master_strip(
     ui: &mut Ui,
     alias: &str,
     device: Option<&crate::audio::AudioDevice>,
-    accent: egui::Color32,
-    soft_bg: egui::Color32,
-    border_col: egui::Color32,
+    accent: Color32,
+    soft_bg: Color32,
+    border_col: Color32,
     step: u8,
     id_tag: &str,
+    strip_height: f32,
     actions: &mut ConsoleActions,
 ) {
     let is_default = device.map(|d| d.is_default).unwrap_or(false);
@@ -408,38 +522,45 @@ fn show_master_strip(
         .unwrap_or_else(|| "Desconectado".to_string());
 
     let frame_stroke = if is_default {
-        Stroke::new(1.0, border_col)
+        Stroke::new(1.0_f32, border_col)
     } else {
-        Stroke::new(1.0, theme::BORDER)
+        Stroke::new(1.0_f32, theme::BORDER)
     };
 
     Frame::new()
         .fill(theme::BG_MASTER)
         .stroke(frame_stroke)
         .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(9, 10))
+        .inner_margin(Margin::symmetric(9, 11))
         .show(ui, |ui| {
             ui.set_width(108.0);
+            ui.set_min_height(strip_height - 22.0);
             ui.vertical_centered(|ui| {
-                ui.spacing_mut().item_spacing.y = 7.0;
-                ui.label(RichText::new("MASTER").size(9.0).strong().color(accent));
+                ui.spacing_mut().item_spacing.y = 7.5;
+                ui.label(
+                    RichText::new("MASTER")
+                        .font(theme::bold(9.0))
+                        .color(accent),
+                );
                 ui.label(
                     RichText::new(alias)
-                        .size(12.5)
-                        .strong()
+                        .font(theme::semibold(12.5))
                         .color(theme::TEXT_PRIMARY),
                 );
-                ui.label(RichText::new(sub).size(9.5).color(theme::TEXT_MUTED));
+                ui.label(RichText::new(sub).size(10.0).color(theme::TEXT_MUTED));
 
                 let pill_btn = egui::Button::new(
                     RichText::new(if is_default { "DEFAULT" } else { "Usar" })
-                        .size(10.0)
-                        .strong()
+                        .font(theme::semibold(10.0))
                         .color(if is_default { accent } else { theme::TEXT_MUTED }),
                 )
-                .fill(if is_default { soft_bg } else { theme::BG_CONTROL })
+                .fill(if is_default {
+                    soft_bg
+                } else {
+                    Color32::TRANSPARENT
+                })
                 .stroke(Stroke::new(
-                    1.0,
+                    1.0_f32,
                     if is_default { border_col } else { theme::BORDER },
                 ))
                 .corner_radius(CornerRadius::same(99));
@@ -450,15 +571,8 @@ fn show_master_strip(
                     }
                 }
 
-                let (_, new_vol) = rotary_knob(
-                    ui,
-                    egui::Id::new(id_tag),
-                    vol,
-                    accent,
-                    muted,
-                    78.0,
-                    step,
-                );
+                let (_, new_vol) =
+                    rotary_knob(ui, egui::Id::new(id_tag), vol, accent, muted, 78.0, step);
                 if let (Some(nv), Some(d)) = (new_vol, device) {
                     actions.master_vol = Some((d.id.clone(), nv));
                 }
@@ -471,8 +585,7 @@ fn show_master_strip(
 
                 let mute_btn = egui::Button::new(
                     RichText::new(if muted { "MUTED" } else { "MUTE" })
-                        .size(10.5)
-                        .strong()
+                        .font(theme::bold(10.0))
                         .color(if muted {
                             theme::DANGER
                         } else {
@@ -482,10 +595,10 @@ fn show_master_strip(
                 .fill(if muted {
                     theme::DANGER_SOFT
                 } else {
-                    theme::BG_CONTROL
+                    theme::BG_KNOB_INNER
                 })
                 .stroke(Stroke::new(
-                    1.0,
+                    1.0_f32,
                     if muted {
                         theme::DANGER_BORDER
                     } else {
@@ -495,7 +608,10 @@ fn show_master_strip(
                 .corner_radius(CornerRadius::same(6));
 
                 if ui
-                    .add_enabled(device.is_some(), mute_btn)
+                    .add_enabled_ui(device.is_some(), |ui| {
+                        ui.add_sized(Vec2::new(106.0, 23.0), mute_btn)
+                    })
+                    .inner
                     .clicked()
                 {
                     if let Some(d) = device {
@@ -515,10 +631,11 @@ fn show_app_strip(
     is_pinned: bool,
     is_drag_source: bool,
     routing_supported: bool,
+    strip_height: f32,
     actions: &mut ConsoleActions,
 ) -> (egui::Rect, egui::Response) {
     let width = if compact { 88.0 } else { 102.0 };
-    let knob_size = if compact { 64.0 } else { 76.0 };
+    let knob_size = if compact { 66.0 } else { 76.0 };
     let accent = match s.route {
         RouteTarget::Speakers => theme::SPK,
         RouteTarget::Headphones => theme::HP,
@@ -529,7 +646,7 @@ fn show_app_strip(
     let frame_resp = Frame::new()
         .fill(theme::BG_STRIP)
         .stroke(Stroke::new(
-            1.0,
+            1.0_f32,
             if is_drag_source {
                 theme::OK
             } else {
@@ -537,56 +654,45 @@ fn show_app_strip(
             },
         ))
         .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(8, 8))
+        .inner_margin(Margin::symmetric(8, 9))
         .show(ui, |ui| {
             ui.set_width(width);
+            ui.set_min_height(strip_height - 18.0);
             ui.vertical_centered(|ui| {
-                ui.spacing_mut().item_spacing.y = if compact { 5.0 } else { 6.5 };
+                ui.spacing_mut().item_spacing.y = if compact { 5.5 } else { 6.5 };
 
-                // Barra superior: handle drag ⋮⋮ y estrella ★ fijar
+                // Barra superior: grip vectorial y estrella vectorial
                 ui.horizontal(|ui| {
-                    let h = ui
-                        .add(
-                            egui::Label::new(
-                                RichText::new("⋮⋮").size(12.0).color(theme::TEXT_DIM),
-                            )
-                            .sense(Sense::drag()),
-                        )
-                        .on_hover_text("Arrastrá para reordenar")
-                        .on_hover_cursor(egui::CursorIcon::Grab);
-                    handle_resp = Some(h);
-
+                    handle_resp = Some(draw_drag_grip(ui));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let star_txt = if is_pinned { "★" } else { "☆" };
-                        let star_col = if is_pinned {
-                            theme::GOLD
-                        } else {
-                            theme::TEXT_DIM
-                        };
-                        if ui
-                            .add(
-                                egui::Label::new(RichText::new(star_txt).size(12.5).color(star_col))
-                                    .sense(Sense::click()),
-                            )
-                            .on_hover_text("Fijar al inicio")
-                            .clicked()
-                        {
+                        if draw_pin_star(ui, is_pinned).clicked() {
                             actions.toggle_pin = Some(s.exe_name.to_lowercase());
                         }
                     });
                 });
 
-                // Nombre + puntito si reproduce audio ahora
+                // Nombre + puntito verde si reproduce audio
                 ui.horizontal(|ui| {
+                    let text_w = ui.fonts(|f| {
+                        f.layout_no_wrap(
+                            s.display_name.clone(),
+                            theme::semibold(12.0),
+                            theme::TEXT_PRIMARY,
+                        )
+                        .rect
+                        .width()
+                    });
+                    let dot_w = if s.is_playing { 9.0 } else { 0.0 };
+                    let pad = ((width - text_w - dot_w) * 0.5).max(0.0);
+                    ui.add_space(pad);
                     if s.is_playing {
                         let (d, _) = ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
-                        ui.painter().circle_filled(d.center(), 2.8, theme::OK);
+                        ui.painter().circle_filled(d.center(), 2.6, theme::OK);
                     }
                     ui.add(
                         egui::Label::new(
                             RichText::new(&s.display_name)
-                                .size(12.0)
-                                .strong()
+                                .font(theme::semibold(12.0))
                                 .color(theme::TEXT_PRIMARY),
                         )
                         .truncate(),
@@ -596,7 +702,9 @@ fn show_app_strip(
                 if !compact {
                     ui.add(
                         egui::Label::new(
-                            RichText::new(&s.exe_name).size(9.5).color(theme::TEXT_MUTED),
+                            RichText::new(&s.exe_name)
+                                .size(9.5)
+                                .color(theme::TEXT_MUTED),
                         )
                         .truncate(),
                     );
@@ -605,13 +713,13 @@ fn show_app_strip(
                 // Selector segmentado D | P | A
                 Frame::new()
                     .fill(theme::BG_CONTROL)
-                    .stroke(Stroke::new(1.0, theme::BORDER))
+                    .stroke(Stroke::new(1.0_f32, theme::BORDER))
                     .corner_radius(CornerRadius::same(6))
                     .inner_margin(Margin::same(2))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
-                            let seg_w = (width - 10.0) / 3.0;
+                            let seg_w = (width - 8.0) / 3.0;
                             for target in [
                                 RouteTarget::Default,
                                 RouteTarget::Speakers,
@@ -621,31 +729,32 @@ fn show_app_strip(
                                 let (bg, fg) = if active {
                                     match target {
                                         RouteTarget::Default => {
-                                            (egui::Color32::from_rgb(0x29, 0x30, 0x40), theme::TEXT_PRIMARY)
+                                            (theme::DEFAULT_SEG_BG, theme::TEXT_PRIMARY)
                                         }
                                         RouteTarget::Speakers => (theme::SPK_SOFT, theme::SPK),
                                         RouteTarget::Headphones => (theme::HP_SOFT, theme::HP),
                                     }
                                 } else {
-                                    (egui::Color32::TRANSPARENT, theme::TEXT_MUTED)
+                                    (Color32::TRANSPARENT, theme::TEXT_MUTED)
                                 };
                                 let btn = egui::Button::new(
                                     RichText::new(target.short_label())
-                                        .size(10.0)
-                                        .strong()
+                                        .font(theme::bold(10.0))
                                         .color(fg),
                                 )
                                 .fill(bg)
                                 .stroke(Stroke::NONE)
                                 .corner_radius(CornerRadius::same(4));
                                 if ui
-                                    .add_enabled(routing_supported, btn)
+                                    .add_enabled_ui(routing_supported, |ui| {
+                                        ui.add_sized(Vec2::new(seg_w, 19.0), btn)
+                                    })
+                                    .inner
                                     .on_hover_text(target.display_name())
                                     .clicked()
                                 {
                                     actions.app_route = Some((s.exe_name.clone(), target));
                                 }
-                                let _ = seg_w;
                             }
                         });
                     });
@@ -664,7 +773,7 @@ fn show_app_strip(
                     actions.app_vol = Some((s.exe_name.clone(), nv));
                 }
 
-                // Botones chiquitos - 5% +
+                // Botones - 5% +
                 if let Some(sv) = step_buttons(ui, s.volume, step) {
                     actions.app_vol = Some((s.exe_name.clone(), sv));
                 }
@@ -672,8 +781,7 @@ fn show_app_strip(
                 // Botón MUTE
                 let mute_btn = egui::Button::new(
                     RichText::new(if s.muted { "MUTED" } else { "MUTE" })
-                        .size(10.0)
-                        .strong()
+                        .font(theme::bold(10.0))
                         .color(if s.muted {
                             theme::DANGER
                         } else {
@@ -683,10 +791,10 @@ fn show_app_strip(
                 .fill(if s.muted {
                     theme::DANGER_SOFT
                 } else {
-                    theme::BG_CONTROL
+                    theme::BG_KNOB_INNER
                 })
                 .stroke(Stroke::new(
-                    1.0,
+                    1.0_f32,
                     if s.muted {
                         theme::DANGER_BORDER
                     } else {
@@ -708,11 +816,22 @@ fn show_app_strip(
 }
 
 fn shorten_device_name(name: &str) -> String {
-    if let (Some(start), Some(end)) = (name.find('('), name.rfind(')')) {
+    let inner = if let (Some(start), Some(end)) = (name.find('('), name.rfind(')')) {
         if end > start {
-            let inner = &name[start + 1..end];
-            return inner.chars().take(18).collect();
+            &name[start + 1..end]
+        } else {
+            name
+        }
+    } else {
+        name
+    };
+    if let Some(first) = inner.split_whitespace().next() {
+        if first.eq_ignore_ascii_case("Auriculares USB") {
+            return "Auriculares USB".to_string();
+        }
+        if first.to_lowercase().starts_with("sistema") {
+            return first.to_string();
         }
     }
-    name.chars().take(18).collect()
+    inner.chars().take(16).collect()
 }

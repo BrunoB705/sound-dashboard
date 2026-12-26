@@ -35,17 +35,26 @@ impl AudioEngine {
     }
 
     pub fn install_events(&mut self, tx: Sender<()>, wake: WakeCallback, device_ids: &[String]) {
+        use windows::Win32::Media::Audio::IAudioSessionManager2;
+        use windows::Win32::System::Com::CLSCTX_ALL;
+
         // Liberamos guard previo antes de registrar el nuevo
         self._event_guard = None;
         let mut endpoints = Vec::new();
+        let mut managers = Vec::new();
         for id in device_ids {
             if let Ok(dev) = get_device_by_id(&self.enumerator, id) {
                 if let Ok(ep) = get_endpoint_volume(&dev) {
                     endpoints.push(ep);
                 }
+                if let Ok(mgr) = unsafe { dev.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) } {
+                    managers.push(mgr);
+                }
             }
         }
-        if let Ok(guard) = AudioEventGuard::register(self.enumerator.clone(), tx, wake, endpoints) {
+        if let Ok(guard) =
+            AudioEventGuard::register(self.enumerator.clone(), tx, wake, endpoints, managers)
+        {
             self._event_guard = Some(guard);
         }
     }

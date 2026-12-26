@@ -5,7 +5,7 @@ use windows::Win32::Media::Audio::Endpoints::{
     IAudioEndpointVolume, IAudioEndpointVolumeCallback, IAudioEndpointVolumeCallback_Impl,
 };
 use windows::Win32::Media::Audio::{
-    EDataFlow, ERole, IAudioSessionControl, IAudioSessionNotification,
+    EDataFlow, ERole, IAudioSessionControl, IAudioSessionManager2, IAudioSessionNotification,
     IAudioSessionNotification_Impl, IMMDeviceEnumerator, IMMNotificationClient,
     IMMNotificationClient_Impl, AUDIO_VOLUME_NOTIFICATION_DATA,
 };
@@ -118,6 +118,7 @@ pub struct AudioEventGuard {
     enumerator: IMMDeviceEnumerator,
     device_client: IMMNotificationClient,
     volume_callbacks: Vec<(IAudioEndpointVolume, IAudioEndpointVolumeCallback)>,
+    session_callbacks: Vec<(IAudioSessionManager2, IAudioSessionNotification)>,
 }
 
 impl AudioEventGuard {
@@ -126,8 +127,10 @@ impl AudioEventGuard {
         tx: Sender<()>,
         wake: WakeCallback,
         watched_endpoints: Vec<IAudioEndpointVolume>,
+        watched_managers: Vec<IAudioSessionManager2>,
     ) -> windows::core::Result<Self> {
-        let device_client: IMMNotificationClient = DeviceNotifyClient::new(tx.clone(), wake.clone()).into();
+        let device_client: IMMNotificationClient =
+            DeviceNotifyClient::new(tx.clone(), wake.clone()).into();
         unsafe {
             enumerator.RegisterEndpointNotificationCallback(&device_client)?;
         }
@@ -141,16 +144,31 @@ impl AudioEventGuard {
             }
         }
 
+        let mut session_callbacks = Vec::new();
+        for mgr in watched_managers {
+            let cb: IAudioSessionNotification =
+                SessionNotifyClient::new(tx.clone(), wake.clone()).into();
+            if unsafe { mgr.RegisterSessionNotification(&cb) }.is_ok() {
+                session_callbacks.push((mgr, cb));
+            }
+        }
+
         Ok(Self {
             enumerator,
             device_client,
             volume_callbacks,
+            session_callbacks,
         })
     }
 }
 
 impl Drop for AudioEventGuard {
     fn drop(&mut self) {
+        for (mgr, cb) in self.session_callbacks.drain(..) {
+            unsafe {
+                let _ = mgr.UnregisterSessionNotification(&cb);
+            }
+        }
         for (ep, cb) in self.volume_callbacks.drain(..) {
             unsafe {
                 let _ = ep.UnregisterControlChangeNotify(&cb);

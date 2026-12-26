@@ -1,24 +1,25 @@
 use crate::ui::theme;
-use egui::{Align2, Color32, FontId, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
+use egui::{Align2, Color32, CornerRadius, Pos2, Response, Sense, Stroke, Ui, Vec2};
 use std::f32::consts::PI;
 
 fn deg_to_rad(deg: f32) -> f32 {
     (deg - 90.0) * PI / 180.0
 }
 
-fn draw_arc(
+fn draw_arc_rounded(
     painter: &egui::Painter,
     center: Pos2,
     radius: f32,
     start_deg: f32,
     end_deg: f32,
-    stroke: Stroke,
+    width: f32,
+    color: Color32,
 ) {
     let span = end_deg - start_deg;
     if span.abs() < 0.5 {
         return;
     }
-    let steps = ((span.abs() / 6.0).ceil() as usize).max(4);
+    let steps = ((span.abs() / 4.0).ceil() as usize).max(6);
     let points: Vec<Pos2> = (0..=steps)
         .map(|i| {
             let t = i as f32 / steps as f32;
@@ -26,11 +27,12 @@ fn draw_arc(
             Pos2::new(center.x + radius * rad.cos(), center.y + radius * rad.sin())
         })
         .collect();
-    painter.add(egui::Shape::line(points, stroke));
+    painter.circle_filled(points[0], width * 0.5, color);
+    painter.circle_filled(*points.last().unwrap(), width * 0.5, color);
+    painter.add(egui::Shape::line(points, Stroke::new(width, color)));
 }
 
-/// Dibuja un knob rotatorio (arrastre vertical, rueda del mouse 5%/1% con Shift, doble clic = 100%).
-/// Devuelve `Some(nuevo_volumen)` si el usuario lo modificó.
+/// Dibuja un knob rotatorio vectorial con extremos redondeados.
 pub fn rotary_knob(
     ui: &mut Ui,
     id: egui::Id,
@@ -43,12 +45,10 @@ pub fn rotary_knob(
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag());
     let mut new_vol = None;
 
-    // Doble clic: resetear a 100%
     if response.double_clicked() {
         new_vol = Some(100);
     }
 
-    // Arrastre vertical con sensibilidad suave
     if response.dragged() {
         let drag_id = id.with("drag_accum");
         let prev: f32 = ui.data(|d| d.get_temp(drag_id)).unwrap_or(volume as f32);
@@ -63,7 +63,6 @@ pub fn rotary_knob(
         ui.data_mut(|d| d.remove::<f32>(id.with("drag_accum")));
     }
 
-    // Rueda del mouse sobre el knob
     if response.hovered() {
         let scroll_y = ui.input(|i| i.smooth_scroll_delta.y);
         if scroll_y.abs() > 0.5 {
@@ -82,10 +81,10 @@ pub fn rotary_knob(
         let painter = ui.painter();
         let center = rect.center();
         let scale = size / 78.0;
-        let arc_r = 31.0 * scale;
-        let inner_r = 22.5 * scale;
-        let dot_r = 18.0 * scale;
-        let arc_w = 5.2 * scale;
+        let arc_r = 31.5 * scale;
+        let inner_r = 22.8 * scale;
+        let dot_r = 18.2 * scale;
+        let arc_w = 5.4 * scale;
 
         let start = -135.0;
         let end = 135.0;
@@ -96,14 +95,14 @@ pub fn rotary_knob(
             accent
         };
 
-        // Arco de fondo
-        draw_arc(painter, center, arc_r, start, end, Stroke::new(arc_w, theme::TRACK_BG));
-        // Arco de valor
+        // Arco de fondo redondeado
+        draw_arc_rounded(painter, center, arc_r, start, end, arc_w, theme::TRACK_BG);
+        // Arco de valor redondeado
         if shown_vol > 0 {
-            draw_arc(painter, center, arc_r, start, cur, Stroke::new(arc_w, active_col));
+            draw_arc_rounded(painter, center, arc_r, start, cur, arc_w, active_col);
         }
 
-        // Centro oscuro + borde
+        // Centro oscuro + borde fino
         let border_col = if response.hovered() || response.dragged() {
             theme::BORDER_HOVER
         } else {
@@ -113,49 +112,72 @@ pub fn rotary_knob(
             center,
             inner_r,
             theme::BG_KNOB_INNER,
-            Stroke::new(1.5, border_col),
+            Stroke::new(1.5_f32, border_col),
         );
 
-        // Punto indicador de ángulo
+        // Punto indicador de posición
         let rad = deg_to_rad(cur);
         let dot_pos = Pos2::new(center.x + dot_r * rad.cos(), center.y + dot_r * rad.sin());
         painter.circle_filled(dot_pos, 2.5 * scale, active_col);
 
-        // Porcentaje en el centro
+        // Porcentaje en el centro con Segoe UI Bold
         let text_col = if muted { theme::TEXT_DIM } else { theme::TEXT_PRIMARY };
         painter.text(
             center,
             Align2::CENTER_CENTER,
             format!("{shown_vol}%"),
-            FontId::proportional(13.0 * scale),
+            theme::bold(13.0 * scale),
             text_col,
         );
     }
 
-    let _ = Rect::NOTHING;
-    (response, new_vol)
+    (response.on_hover_cursor(egui::CursorIcon::ResizeVertical), new_vol)
 }
 
-/// Dibuja la fila compacta `− 5% +` debajo de cada knob.
+/// Dibuja la fila compacta `− 5% +` debajo de cada knob, con estilo oscuro idéntico al HTML.
 pub fn step_buttons(ui: &mut Ui, volume: u8, step: u8) -> Option<u8> {
     let mut result = None;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 5.0;
-        let btn_size = Vec2::new(22.0, 19.0);
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let total_w = 24.0 + 6.0 + 22.0 + 6.0 + 24.0;
+        let pad = ((ui.available_width() - total_w) * 0.5).max(0.0);
+        ui.add_space(pad);
+
+        let btn_size = Vec2::new(24.0, 20.0);
+        let minus = egui::Button::new(
+            egui::RichText::new("−")
+                .font(theme::bold(12.5))
+                .color(theme::TEXT_MUTED),
+        )
+        .fill(theme::BG_KNOB_INNER)
+        .stroke(Stroke::new(1.0_f32, theme::BORDER))
+        .corner_radius(CornerRadius::same(5));
+
         if ui
-            .add_sized(btn_size, egui::Button::new("−").small())
+            .add_sized(btn_size, minus)
             .on_hover_text(format!("-{step}%"))
             .clicked()
         {
             result = Some(volume.saturating_sub(step));
         }
+
         ui.label(
             egui::RichText::new(format!("{step}%"))
                 .size(9.5)
                 .color(theme::TEXT_DIM),
         );
+
+        let plus = egui::Button::new(
+            egui::RichText::new("+")
+                .font(theme::bold(12.5))
+                .color(theme::TEXT_MUTED),
+        )
+        .fill(theme::BG_KNOB_INNER)
+        .stroke(Stroke::new(1.0_f32, theme::BORDER))
+        .corner_radius(CornerRadius::same(5));
+
         if ui
-            .add_sized(btn_size, egui::Button::new("+").small())
+            .add_sized(btn_size, plus)
             .on_hover_text(format!("+{step}%"))
             .clicked()
         {

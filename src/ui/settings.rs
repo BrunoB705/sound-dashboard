@@ -26,7 +26,7 @@ pub fn show_settings_view(
         // Alias de dispositivos
         Frame::new()
             .fill(theme::BG_STRIP)
-            .stroke(Stroke::new(1.0, theme::BORDER))
+            .stroke(Stroke::new(1.0_f32, theme::BORDER))
             .corner_radius(CornerRadius::same(10))
             .inner_margin(Margin::same(12))
             .show(ui, |ui| {
@@ -104,7 +104,7 @@ pub fn show_settings_view(
         // Preferencias generales
         Frame::new()
             .fill(theme::BG_STRIP)
-            .stroke(Stroke::new(1.0, theme::BORDER))
+            .stroke(Stroke::new(1.0_f32, theme::BORDER))
             .corner_radius(CornerRadius::same(10))
             .inner_margin(Margin::same(12))
             .show(ui, |ui| {
@@ -137,7 +137,7 @@ pub fn show_settings_view(
         // Atajos globales
         Frame::new()
             .fill(theme::BG_STRIP)
-            .stroke(Stroke::new(1.0, theme::BORDER))
+            .stroke(Stroke::new(1.0_f32, theme::BORDER))
             .corner_radius(CornerRadius::same(10))
             .inner_margin(Margin::same(12))
             .show(ui, |ui| {

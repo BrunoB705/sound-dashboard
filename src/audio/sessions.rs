@@ -4,7 +4,7 @@ use crate::config::RouteTarget;
 use std::collections::BTreeMap;
 use std::path::Path;
 use windows::core::{Interface, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, S_OK};
 use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::{
     eRender, AudioSessionStateActive, IAudioSessionControl2, IAudioSessionManager2,
@@ -99,7 +99,11 @@ pub fn list_app_sessions(
                 continue;
             };
 
-            let is_system = unsafe { ctrl2.IsSystemSoundsSession().is_ok() };
+            let is_system = unsafe { ctrl2.IsSystemSoundsSession() } == S_OK;
+            if is_system {
+                continue;
+            }
+            let is_system = unsafe { ctrl2.IsSystemSoundsSession() } == S_OK;
             if is_system {
                 continue;
             }
@@ -257,6 +261,10 @@ fn for_each_matching_session<F: FnMut(&ISimpleAudioVolume)>(
             let Ok(ctrl2) = ctrl.cast::<IAudioSessionControl2>() else {
                 continue;
             };
+            let is_system = unsafe { ctrl2.IsSystemSoundsSession() } == S_OK;
+            if is_system {
+                continue;
+            }
             let Ok(pid) = (unsafe { ctrl2.GetProcessId() }) else {
                 continue;
             };

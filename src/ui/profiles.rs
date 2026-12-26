@@ -58,9 +58,9 @@ pub fn show_profiles_view(
             let is_editing = *selected_edit == Some(idx);
 
             let stroke = if is_active {
-                Stroke::new(1.0, theme::OK)
+                Stroke::new(1.0_f32, theme::OK)
             } else {
-                Stroke::new(1.0, theme::BORDER)
+                Stroke::new(1.0_f32, theme::BORDER)
             };
 
             Frame::new()

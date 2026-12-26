@@ -27,6 +27,7 @@ pub struct SoundDashboardApp {
     selected_profile_edit: Option<usize>,
     quitting: bool,
     initial_hide_done: bool,
+    dark_titlebar_applied: bool,
     ctx_ref: egui::Context,
 }
 
@@ -90,6 +91,7 @@ impl SoundDashboardApp {
             selected_profile_edit: None,
             quitting: false,
             initial_hide_done: false,
+            dark_titlebar_applied: false,
             ctx_ref: cc.egui_ctx.clone(),
         }
     }
@@ -263,6 +265,10 @@ impl SoundDashboardApp {
 
 impl eframe::App for SoundDashboardApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if !self.dark_titlebar_applied {
+            self.dark_titlebar_applied = true;
+            enable_windows_dark_titlebar();
+        }
         if !self.initial_hide_done {
             self.initial_hide_done = true;
             if self.cfg.start_minimized {
@@ -317,12 +323,20 @@ impl eframe::App for SoundDashboardApp {
             .frame(
                 Frame::new()
                     .fill(theme::BG_TOPBAR)
-                    .inner_margin(Margin::symmetric(14, 7)),
+                    .inner_margin(Margin::symmetric(14, 8)),
             )
             .show(ctx, |ui| {
+                let rect = ui.max_rect();
+                ui.painter().line_segment(
+                    [
+                        egui::Pos2::new(rect.left(), rect.top()),
+                        egui::Pos2::new(rect.right(), rect.top()),
+                    ],
+                    egui::Stroke::new(1.0_f32, theme::BORDER),
+                );
                 ui.horizontal(|ui| {
                     let status_txt = self.status_msg.as_deref().unwrap_or(
-                        "Arrastrá ⋮⋮ para reordenar · −/+ y rueda: 5% · Eventos COM activos (0% CPU)",
+                        "Arrastrá el grip para reordenar · −/+ y rueda: 5% · Eventos COM activos (0% CPU)",
                     );
                     ui.label(
                         RichText::new(status_txt)
@@ -480,5 +494,35 @@ impl eframe::App for SoundDashboardApp {
         if actions.config_changed {
             self.persist_config();
         }
+    }
+}
+
+fn enable_windows_dark_titlebar() {
+    use std::ffi::c_void;
+    use windows::core::{PCSTR, PCWSTR};
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowW;
+
+    type DwmSetWindowAttributeFn =
+        unsafe extern "system" fn(HWND, u32, *const c_void, u32) -> i32;
+
+    unsafe {
+        let title: Vec<u16> = "Sound Dashboard\0".encode_utf16().collect();
+        let Ok(hwnd) = FindWindowW(PCWSTR::null(), PCWSTR(title.as_ptr())) else {
+            return;
+        };
+        let dll: Vec<u16> = "dwmapi.dll\0".encode_utf16().collect();
+        let Ok(module) = LoadLibraryW(PCWSTR(dll.as_ptr())) else {
+            return;
+        };
+        let Some(proc) = GetProcAddress(module, PCSTR(c"DwmSetWindowAttribute".as_ptr().cast()))
+        else {
+            return;
+        };
+        let set_attr: DwmSetWindowAttributeFn = std::mem::transmute(proc);
+        let dark: i32 = 1;
+        // DWMWA_USE_IMMERSIVE_DARK_MODE = 20 (Windows 10 2004+ y Windows 11)
+        let _ = set_attr(hwnd, 20, (&dark as *const i32).cast(), std::mem::size_of::<i32>() as u32);
     }
 }
