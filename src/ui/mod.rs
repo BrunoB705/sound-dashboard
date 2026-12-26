@@ -324,8 +324,8 @@ pub fn show_console(
         .collect();
 
     let avail_h = ui.available_height();
-    // Altura unificada para MASTER, separador y tarjetas de app (siempre perfectamente alineadas)
-    let master_height = 258.0_f32;
+    // Altura unificada para MASTER, separador y mosaicos de app
+    let master_height = 292.0_f32;
     let sep_height = if cfg.compact_mode {
         avail_h.max(master_height)
     } else {
@@ -675,28 +675,28 @@ fn show_master_strip(
     Frame::new()
         .fill(theme::BG_MASTER)
         .stroke(frame_stroke)
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(9, 11))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(Margin::symmetric(12, 13))
         .show(ui, |ui| {
-            ui.set_width(108.0);
-            ui.set_min_height(strip_height - 22.0);
+            ui.set_width(128.0);
+            ui.set_min_height(strip_height - 26.0);
             ui.vertical_centered(|ui| {
-                ui.spacing_mut().item_spacing.y = 7.5;
+                ui.spacing_mut().item_spacing.y = 8.5;
                 ui.label(
                     RichText::new("MASTER")
-                        .font(theme::bold(9.0))
+                        .font(theme::bold(9.5))
                         .color(accent),
                 );
                 ui.label(
                     RichText::new(alias)
-                        .font(theme::semibold(12.5))
+                        .font(theme::semibold(14.0))
                         .color(theme::TEXT_PRIMARY),
                 );
-                ui.label(RichText::new(sub).size(10.0).color(theme::TEXT_MUTED));
+                ui.label(RichText::new(sub).size(10.5).color(theme::TEXT_MUTED));
 
                 let pill_btn = egui::Button::new(
                     RichText::new(if is_default { "DEFAULT" } else { "Usar" })
-                        .font(theme::semibold(10.0))
+                        .font(theme::semibold(10.5))
                         .color(if is_default { accent } else { theme::TEXT_MUTED }),
                 )
                 .fill(if is_default {
@@ -717,7 +717,7 @@ fn show_master_strip(
                 }
 
                 let (_, new_vol) =
-                    rotary_knob(ui, egui::Id::new(id_tag), vol, accent, muted, 78.0, step);
+                    rotary_knob(ui, egui::Id::new(id_tag), vol, accent, muted, 94.0, step);
                 if let (Some(nv), Some(d)) = (new_vol, device) {
                     actions.master_vol = Some((d.id.clone(), nv));
                 }
@@ -730,7 +730,7 @@ fn show_master_strip(
 
                 let mute_btn = egui::Button::new(
                     RichText::new(if muted { "MUTED" } else { "MUTE" })
-                        .font(theme::bold(10.0))
+                        .font(theme::bold(10.5))
                         .color(if muted {
                             theme::DANGER
                         } else {
@@ -750,11 +750,11 @@ fn show_master_strip(
                         theme::BORDER
                     },
                 ))
-                .corner_radius(CornerRadius::same(6));
+                .corner_radius(CornerRadius::same(7));
 
                 if ui
                     .add_enabled_ui(device.is_some(), |ui| {
-                        ui.add_sized(Vec2::new(106.0, 23.0), mute_btn)
+                        ui.add_sized(Vec2::new(124.0, 26.0), mute_btn)
                     })
                     .inner
                     .clicked()
@@ -801,7 +801,7 @@ fn show_app_row_compact(
         .show(ui, |ui| {
             ui.set_width(inner_w);
             ui.allocate_ui_with_layout(
-                Vec2::new(inner_w, 24.0),
+                Vec2::new(inner_w, 28.0),
                 Layout::left_to_right(Align::Center),
                 |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
@@ -813,7 +813,7 @@ fn show_app_row_compact(
 
                     // Nombre + puntito verde si suena
                     ui.allocate_ui_with_layout(
-                        Vec2::new(100.0, 22.0),
+                        Vec2::new(115.0, 24.0),
                         Layout::left_to_right(Align::Center),
                         |ui| {
                             ui.spacing_mut().item_spacing.x = 5.0;
@@ -1057,8 +1057,8 @@ fn show_app_strip(
     strip_height: f32,
     actions: &mut ConsoleActions,
 ) -> (egui::Rect, egui::Response) {
-    let width = 102.0;
-    let knob_size = 76.0;
+    let width = 122.0;
+    let knob_size = 90.0;
     let accent = match s.route {
         RouteTarget::Speakers => theme::SPK,
         RouteTarget::Headphones => theme::HP,
@@ -1076,13 +1076,13 @@ fn show_app_strip(
                 theme::BORDER
             },
         ))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(Margin::symmetric(8, 9))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(Margin::symmetric(11, 11))
         .show(ui, |ui| {
             ui.set_width(width);
-            ui.set_min_height(strip_height - 18.0);
+            ui.set_min_height(strip_height - 22.0);
             ui.vertical_centered(|ui| {
-                ui.spacing_mut().item_spacing.y = 6.5;
+                ui.spacing_mut().item_spacing.y = 7.5;
 
                 // Barra superior: grip vectorial y estrella vectorial
                 ui.horizontal(|ui| {
@@ -1099,7 +1099,7 @@ fn show_app_strip(
                     let text_w = ui.fonts(|f| {
                         f.layout_no_wrap(
                             s.display_name.clone(),
-                            theme::semibold(12.0),
+                            theme::semibold(13.5),
                             theme::TEXT_PRIMARY,
                         )
                         .rect
@@ -1110,12 +1110,12 @@ fn show_app_strip(
                     ui.add_space(pad);
                     if s.is_playing {
                         let (d, _) = ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
-                        ui.painter().circle_filled(d.center(), 2.6, theme::OK);
+                        ui.painter().circle_filled(d.center(), 2.8, theme::OK);
                     }
                     ui.add(
                         egui::Label::new(
                             RichText::new(&s.display_name)
-                                .font(theme::semibold(12.0))
+                                .font(theme::semibold(13.5))
                                 .color(theme::TEXT_PRIMARY),
                         )
                         .truncate(),
@@ -1125,7 +1125,7 @@ fn show_app_strip(
                 ui.add(
                     egui::Label::new(
                         RichText::new(&s.exe_name)
-                            .size(9.5)
+                            .size(10.0)
                             .color(theme::TEXT_MUTED),
                     )
                     .truncate(),
@@ -1135,7 +1135,7 @@ fn show_app_strip(
                 Frame::new()
                     .fill(theme::BG_CONTROL)
                     .stroke(Stroke::new(1.0_f32, theme::BORDER))
-                    .corner_radius(CornerRadius::same(6))
+                    .corner_radius(CornerRadius::same(7))
                     .inner_margin(Margin::same(2))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -1160,15 +1160,15 @@ fn show_app_strip(
                                 };
                                 let btn = egui::Button::new(
                                     RichText::new(target.short_label())
-                                        .font(theme::bold(10.0))
+                                        .font(theme::bold(10.5))
                                         .color(fg),
                                 )
                                 .fill(bg)
                                 .stroke(Stroke::NONE)
-                                .corner_radius(CornerRadius::same(4));
+                                .corner_radius(CornerRadius::same(5));
                                 if ui
                                     .add_enabled_ui(routing_supported, |ui| {
-                                        ui.add_sized(Vec2::new(seg_w, 19.0), btn)
+                                        ui.add_sized(Vec2::new(seg_w, 22.0), btn)
                                     })
                                     .inner
                                     .on_hover_text(target.display_name())
@@ -1202,7 +1202,7 @@ fn show_app_strip(
                 // Botón MUTE
                 let mute_btn = egui::Button::new(
                     RichText::new(if s.muted { "MUTED" } else { "MUTE" })
-                        .font(theme::bold(10.0))
+                        .font(theme::bold(10.5))
                         .color(if s.muted {
                             theme::DANGER
                         } else {
@@ -1222,9 +1222,9 @@ fn show_app_strip(
                         theme::BORDER
                     },
                 ))
-                .corner_radius(CornerRadius::same(6));
+                .corner_radius(CornerRadius::same(7));
 
-                if ui.add_sized(Vec2::new(width, 22.0), mute_btn).clicked() {
+                if ui.add_sized(Vec2::new(width, 25.0), mute_btn).clicked() {
                     actions.app_mute = Some((s.exe_name.clone(), !s.muted));
                 }
             });
