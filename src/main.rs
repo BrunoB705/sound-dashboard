@@ -16,8 +16,9 @@ fn main() -> eframe::Result<()> {
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Sound Dashboard")
-            .with_inner_size([860.0, 468.0])
-            .with_min_inner_size([560.0, 445.0]),
+            .with_inner_size([860.0, 440.0])
+            .with_resizable(false)
+            .with_maximize_button(false),
         ..Default::default()
     };
 

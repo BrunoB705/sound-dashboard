@@ -784,8 +784,6 @@ fn show_app_row_compact(
     };
 
     let inner_w = (ui.available_width() - 22.0).max(200.0);
-    // Si el panel de apps es angosto (< 455px), usamos 2 sub-filas limpias para que nada se superponga
-    let stacked = inner_w < 455.0;
 
     let mut handle_resp = None;
     let frame_resp = Frame::new()
@@ -802,38 +800,10 @@ fn show_app_row_compact(
         .inner_margin(Margin::symmetric(10, 7))
         .show(ui, |ui| {
             ui.set_width(inner_w);
-
-            if stacked {
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    // Sub-fila 1: grip, estrella, nombre, D|P|A
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 7.0;
-                        handle_resp = Some(draw_drag_grip(ui));
-                        if draw_pin_star(ui, is_pinned).clicked() {
-                            actions.toggle_pin = Some(s.exe_name.to_lowercase());
-                        }
-                        if s.is_playing {
-                            let (d, _) = ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
-                            ui.painter().circle_filled(d.center(), 2.8, theme::OK);
-                        }
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(&s.display_name)
-                                    .font(theme::semibold(12.5))
-                                    .color(theme::TEXT_PRIMARY),
-                            )
-                            .truncate(),
-                        );
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            draw_route_segmented(ui, s, routing_supported, 22.0, actions);
-                        });
-                    });
-                    // Sub-fila 2: slider elástico + % + -/+ + MUTE
-                    draw_compact_vol_controls(ui, s, accent, step, actions);
-                });
-            } else {
-                ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(
+                Vec2::new(inner_w, 24.0),
+                Layout::left_to_right(Align::Center),
+                |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
 
                     handle_resp = Some(draw_drag_grip(ui));
@@ -866,8 +836,8 @@ fn show_app_row_compact(
                     draw_route_segmented(ui, s, routing_supported, 24.0, actions);
 
                     draw_compact_vol_controls(ui, s, accent, step, actions);
-                });
-            }
+                },
+            );
         });
 
     (
@@ -936,8 +906,11 @@ fn draw_compact_vol_controls(
     step: u8,
     actions: &mut ConsoleActions,
 ) {
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 5.0;
+    ui.allocate_ui_with_layout(
+        Vec2::new(ui.available_width(), 22.0),
+        Layout::right_to_left(Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
 
         let mute_btn = egui::Button::new(
             RichText::new(if s.muted { "MUTED" } else { "MUTE" })
@@ -1069,7 +1042,8 @@ fn draw_compact_vol_controls(
             ui.painter()
                 .circle_filled(Pos2::new(fill_x, cy), thumb_r, active_col);
         }
-    });
+        },
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
