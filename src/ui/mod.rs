@@ -108,8 +108,9 @@ pub fn show_topbar(
 ) {
     Frame::new()
         .fill(theme::BG_TOPBAR)
-        .inner_margin(Margin::symmetric(14, 11))
+        .inner_margin(Margin::symmetric(14, 10))
         .show(ui, |ui| {
+            let narrow = ui.available_width() < 740.0;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 7.0;
 
@@ -121,38 +122,11 @@ pub fn show_topbar(
                         .font(theme::semibold(13.0))
                         .color(theme::TEXT_PRIMARY),
                 );
-                ui.add_space(10.0);
 
-                // Perfiles 1-clic
-                for (idx, p) in cfg.profiles.iter().take(4).enumerate() {
-                    let is_active =
-                        cfg.active_profile == Some(idx) && *view == ActiveView::Console;
-                    let btn = egui::Button::new(
-                        RichText::new(&p.name).size(11.5).color(if is_active {
-                            theme::OK_TEXT
-                        } else {
-                            theme::TEXT_MUTED
-                        }),
-                    )
-                    .fill(if is_active {
-                        theme::OK_SOFT
-                    } else {
-                        theme::BG_STRIP
-                    })
-                    .stroke(Stroke::new(
-                        1.0_f32,
-                        if is_active {
-                            theme::OK_BORDER
-                        } else {
-                            theme::BORDER
-                        },
-                    ))
-                    .corner_radius(CornerRadius::same(6));
-
-                    if ui.add(btn).clicked() {
-                        *view = ActiveView::Console;
-                        actions.apply_profile = Some(idx);
-                    }
+                // Si la ventana es ancha, los perfiles van en la misma fila
+                if !narrow {
+                    ui.add_space(10.0);
+                    show_profile_chips(ui, cfg, view, actions);
                 }
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -187,6 +161,15 @@ pub fn show_topbar(
                     }
                 });
             });
+
+            // Si la ventana es angosta, los perfiles bajan a una 2da fila limpia sin superponerse
+            if narrow {
+                ui.add_space(6.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
+                    show_profile_chips(ui, cfg, view, actions);
+                });
+            }
         });
 
     // Borde inferior fino
@@ -195,6 +178,43 @@ pub fn show_topbar(
         [Pos2::new(rect.left(), rect.bottom()), Pos2::new(rect.right(), rect.bottom())],
         Stroke::new(1.0_f32, theme::BORDER),
     );
+}
+
+fn show_profile_chips(
+    ui: &mut Ui,
+    cfg: &AppConfig,
+    view: &mut ActiveView,
+    actions: &mut ConsoleActions,
+) {
+    for (idx, p) in cfg.profiles.iter().take(4).enumerate() {
+        let is_active = cfg.active_profile == Some(idx) && *view == ActiveView::Console;
+        let btn = egui::Button::new(
+            RichText::new(&p.name).size(11.5).color(if is_active {
+                theme::OK_TEXT
+            } else {
+                theme::TEXT_MUTED
+            }),
+        )
+        .fill(if is_active {
+            theme::OK_SOFT
+        } else {
+            theme::BG_STRIP
+        })
+        .stroke(Stroke::new(
+            1.0_f32,
+            if is_active {
+                theme::OK_BORDER
+            } else {
+                theme::BORDER
+            },
+        ))
+        .corner_radius(CornerRadius::same(6));
+
+        if ui.add(btn).clicked() {
+            *view = ActiveView::Console;
+            actions.apply_profile = Some(idx);
+        }
+    }
 }
 
 pub fn show_filterbar(
@@ -304,10 +324,10 @@ pub fn show_console(
         .collect();
 
     let avail_h = ui.available_height();
-    // Cuando la ventana es alta (ej. maximizada), los masters/separador y la lista aprovechan el espacio
-    let master_height = avail_h.clamp(258.0, 320.0);
+    // Altura unificada para MASTER, separador y tarjetas de app (siempre perfectamente alineadas)
+    let master_height = 258.0_f32;
     let sep_height = if cfg.compact_mode {
-        avail_h.max(258.0)
+        avail_h.max(master_height)
     } else {
         master_height
     };
@@ -763,6 +783,10 @@ fn show_app_row_compact(
         RouteTarget::Default => theme::DEFAULT_ROUTE,
     };
 
+    let inner_w = (ui.available_width() - 22.0).max(200.0);
+    // Si el panel de apps es angosto (< 455px), usamos 2 sub-filas limpias para que nada se superponga
+    let stacked = inner_w < 455.0;
+
     let mut handle_resp = None;
     let frame_resp = Frame::new()
         .fill(theme::BG_STRIP)
@@ -777,21 +801,18 @@ fn show_app_row_compact(
         .corner_radius(CornerRadius::same(8))
         .inner_margin(Margin::symmetric(10, 7))
         .show(ui, |ui| {
-            ui.set_width((ui.available_width() - 2.0).max(320.0));
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            ui.set_width(inner_w);
 
-                handle_resp = Some(draw_drag_grip(ui));
-                if draw_pin_star(ui, is_pinned).clicked() {
-                    actions.toggle_pin = Some(s.exe_name.to_lowercase());
-                }
-
-                // Nombre + puntito verde si suena
-                ui.allocate_ui_with_layout(
-                    Vec2::new(108.0, 22.0),
-                    Layout::left_to_right(Align::Center),
-                    |ui| {
-                        ui.spacing_mut().item_spacing.x = 5.0;
+            if stacked {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    // Sub-fila 1: grip, estrella, nombre, D|P|A
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 7.0;
+                        handle_resp = Some(draw_drag_grip(ui));
+                        if draw_pin_star(ui, is_pinned).clicked() {
+                            actions.toggle_pin = Some(s.exe_name.to_lowercase());
+                        }
                         if s.is_playing {
                             let (d, _) = ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
                             ui.painter().circle_filled(d.center(), 2.8, theme::OK);
@@ -804,197 +825,251 @@ fn show_app_row_compact(
                             )
                             .truncate(),
                         );
-                    },
-                );
-
-                // Selector D | P | A
-                Frame::new()
-                    .fill(theme::BG_CONTROL)
-                    .stroke(Stroke::new(1.0_f32, theme::BORDER))
-                    .corner_radius(CornerRadius::same(5))
-                    .inner_margin(Margin::same(2))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 2.0;
-                            for target in [
-                                RouteTarget::Default,
-                                RouteTarget::Speakers,
-                                RouteTarget::Headphones,
-                            ] {
-                                let active = s.route == target;
-                                let (bg, fg) = if active {
-                                    match target {
-                                        RouteTarget::Default => {
-                                            (theme::DEFAULT_SEG_BG, theme::TEXT_PRIMARY)
-                                        }
-                                        RouteTarget::Speakers => (theme::SPK_SOFT, theme::SPK),
-                                        RouteTarget::Headphones => (theme::HP_SOFT, theme::HP),
-                                    }
-                                } else {
-                                    (Color32::TRANSPARENT, theme::TEXT_MUTED)
-                                };
-                                let btn = egui::Button::new(
-                                    RichText::new(target.short_label())
-                                        .font(theme::bold(10.0))
-                                        .color(fg),
-                                )
-                                .fill(bg)
-                                .stroke(Stroke::NONE)
-                                .corner_radius(CornerRadius::same(3));
-                                if ui
-                                    .add_enabled_ui(routing_supported, |ui| {
-                                        ui.add_sized(Vec2::new(24.0, 18.0), btn)
-                                    })
-                                    .inner
-                                    .on_hover_text(target.display_name())
-                                    .clicked()
-                                {
-                                    actions.app_route = Some((s.exe_name.clone(), target));
-                                }
-                            }
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            draw_route_segmented(ui, s, routing_supported, 22.0, actions);
                         });
                     });
+                    // Sub-fila 2: slider elástico + % + -/+ + MUTE
+                    draw_compact_vol_controls(ui, s, accent, step, actions);
+                });
+            } else {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
 
-                // Botones derecha: MUTE, -/+, porcentaje (el slider toma el espacio restante)
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
+                    handle_resp = Some(draw_drag_grip(ui));
+                    if draw_pin_star(ui, is_pinned).clicked() {
+                        actions.toggle_pin = Some(s.exe_name.to_lowercase());
+                    }
 
-                    let mute_btn = egui::Button::new(
-                        RichText::new(if s.muted { "MUTED" } else { "MUTE" })
-                            .font(theme::bold(9.5))
-                            .color(if s.muted {
-                                theme::DANGER
-                            } else {
-                                theme::TEXT_MUTED
-                            }),
-                    )
-                    .fill(if s.muted {
-                        theme::DANGER_SOFT
-                    } else {
-                        theme::BG_KNOB_INNER
-                    })
-                    .stroke(Stroke::new(
-                        1.0_f32,
-                        if s.muted {
-                            theme::DANGER_BORDER
-                        } else {
-                            theme::BORDER
+                    // Nombre + puntito verde si suena
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(100.0, 22.0),
+                        Layout::left_to_right(Align::Center),
+                        |ui| {
+                            ui.spacing_mut().item_spacing.x = 5.0;
+                            if s.is_playing {
+                                let (d, _) =
+                                    ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
+                                ui.painter().circle_filled(d.center(), 2.8, theme::OK);
+                            }
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(&s.display_name)
+                                        .font(theme::semibold(12.5))
+                                        .color(theme::TEXT_PRIMARY),
+                                )
+                                .truncate(),
+                            );
                         },
-                    ))
-                    .corner_radius(CornerRadius::same(5));
-                    if ui.add_sized(Vec2::new(50.0, 21.0), mute_btn).clicked() {
-                        actions.app_mute = Some((s.exe_name.clone(), !s.muted));
-                    }
-
-                    let plus = egui::Button::new(
-                        RichText::new("+")
-                            .font(theme::bold(12.0))
-                            .color(theme::TEXT_MUTED),
-                    )
-                    .fill(theme::BG_KNOB_INNER)
-                    .stroke(Stroke::new(1.0_f32, theme::BORDER))
-                    .corner_radius(CornerRadius::same(5));
-                    if ui
-                        .add_sized(Vec2::new(22.0, 20.0), plus)
-                        .on_hover_text(format!("+{step}%"))
-                        .clicked()
-                    {
-                        actions.app_vol = Some((s.exe_name.clone(), s.volume.saturating_add(step).min(100)));
-                    }
-
-                    let minus = egui::Button::new(
-                        RichText::new("−")
-                            .font(theme::bold(12.0))
-                            .color(theme::TEXT_MUTED),
-                    )
-                    .fill(theme::BG_KNOB_INNER)
-                    .stroke(Stroke::new(1.0_f32, theme::BORDER))
-                    .corner_radius(CornerRadius::same(5));
-                    if ui
-                        .add_sized(Vec2::new(22.0, 20.0), minus)
-                        .on_hover_text(format!("-{step}%"))
-                        .clicked()
-                    {
-                        actions.app_vol = Some((s.exe_name.clone(), s.volume.saturating_sub(step)));
-                    }
-
-                    ui.add_sized(
-                        [34.0, 20.0],
-                        egui::Label::new(
-                            RichText::new(format!("{}%", s.volume))
-                                .font(theme::bold(11.0))
-                                .color(if s.muted {
-                                    theme::TEXT_DIM
-                                } else {
-                                    theme::TEXT_PRIMARY
-                                }),
-                        ),
                     );
 
-                    // Slider horizontal vectorial que se estira para llenar TODO el ancho sobrante
-                    let bar_w = ui.available_width().max(60.0);
-                    let (bar_rect, bar_resp) =
-                        ui.allocate_exact_size(Vec2::new(bar_w, 20.0), Sense::click_and_drag());
-                    let active_col = if s.muted {
-                        Color32::from_rgb(0x4B, 0x55, 0x63)
-                    } else {
-                        accent
-                    };
+                    draw_route_segmented(ui, s, routing_supported, 24.0, actions);
 
-                    if bar_resp.dragged() || bar_resp.clicked() {
-                        if let Some(ptr) = bar_resp.interact_pointer_pos() {
-                            let t = ((ptr.x - bar_rect.left()) / bar_rect.width()).clamp(0.0, 1.0);
-                            let nv = (t * 100.0).round() as u8;
-                            if nv != s.volume {
-                                actions.app_vol = Some((s.exe_name.clone(), nv));
-                            }
-                        }
-                    }
-                    if bar_resp.hovered() {
-                        let scroll_y = ui.input(|i| i.smooth_scroll_delta.y);
-                        if scroll_y.abs() > 0.5 {
-                            let dir = if scroll_y > 0.0 { 1 } else { -1 };
-                            let v = (s.volume as i32 + dir * step.max(1) as i32).clamp(0, 100) as u8;
-                            if v != s.volume {
-                                actions.app_vol = Some((s.exe_name.clone(), v));
-                            }
-                        }
-                    }
-
-                    if ui.is_rect_visible(bar_rect) {
-                        let cy = bar_rect.center().y;
-                        let track_rect = egui::Rect::from_min_max(
-                            Pos2::new(bar_rect.left(), cy - 2.5),
-                            Pos2::new(bar_rect.right(), cy + 2.5),
-                        );
-                        ui.painter()
-                            .rect_filled(track_rect, CornerRadius::same(99), theme::TRACK_BG);
-
-                        let frac = s.volume as f32 / 100.0;
-                        let fill_x = bar_rect.left() + bar_rect.width() * frac;
-                        let fill_rect = egui::Rect::from_min_max(
-                            Pos2::new(bar_rect.left(), cy - 2.5),
-                            Pos2::new(fill_x, cy + 2.5),
-                        );
-                        ui.painter()
-                            .rect_filled(fill_rect, CornerRadius::same(99), active_col);
-
-                        let thumb_r = if bar_resp.hovered() || bar_resp.dragged() {
-                            6.5
-                        } else {
-                            5.5
-                        };
-                        ui.painter()
-                            .circle_filled(Pos2::new(fill_x, cy), thumb_r, active_col);
-                    }
+                    draw_compact_vol_controls(ui, s, accent, step, actions);
                 });
-            });
+            }
         });
 
     (
         frame_resp.response.rect,
         handle_resp.expect("drag handle creado"),
     )
+}
+
+fn draw_route_segmented(
+    ui: &mut Ui,
+    s: &AppSession,
+    routing_supported: bool,
+    btn_w: f32,
+    actions: &mut ConsoleActions,
+) {
+    Frame::new()
+        .fill(theme::BG_CONTROL)
+        .stroke(Stroke::new(1.0_f32, theme::BORDER))
+        .corner_radius(CornerRadius::same(5))
+        .inner_margin(Margin::same(2))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for target in [
+                    RouteTarget::Default,
+                    RouteTarget::Speakers,
+                    RouteTarget::Headphones,
+                ] {
+                    let active = s.route == target;
+                    let (bg, fg) = if active {
+                        match target {
+                            RouteTarget::Default => (theme::DEFAULT_SEG_BG, theme::TEXT_PRIMARY),
+                            RouteTarget::Speakers => (theme::SPK_SOFT, theme::SPK),
+                            RouteTarget::Headphones => (theme::HP_SOFT, theme::HP),
+                        }
+                    } else {
+                        (Color32::TRANSPARENT, theme::TEXT_MUTED)
+                    };
+                    let btn = egui::Button::new(
+                        RichText::new(target.short_label())
+                            .font(theme::bold(10.0))
+                            .color(fg),
+                    )
+                    .fill(bg)
+                    .stroke(Stroke::NONE)
+                    .corner_radius(CornerRadius::same(3));
+                    if ui
+                        .add_enabled_ui(routing_supported, |ui| {
+                            ui.add_sized(Vec2::new(btn_w, 18.0), btn)
+                        })
+                        .inner
+                        .on_hover_text(target.display_name())
+                        .clicked()
+                    {
+                        actions.app_route = Some((s.exe_name.clone(), target));
+                    }
+                }
+            });
+        });
+}
+
+fn draw_compact_vol_controls(
+    ui: &mut Ui,
+    s: &AppSession,
+    accent: Color32,
+    step: u8,
+    actions: &mut ConsoleActions,
+) {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 5.0;
+
+        let mute_btn = egui::Button::new(
+            RichText::new(if s.muted { "MUTED" } else { "MUTE" })
+                .font(theme::bold(9.5))
+                .color(if s.muted {
+                    theme::DANGER
+                } else {
+                    theme::TEXT_MUTED
+                }),
+        )
+        .fill(if s.muted {
+            theme::DANGER_SOFT
+        } else {
+            theme::BG_KNOB_INNER
+        })
+        .stroke(Stroke::new(
+            1.0_f32,
+            if s.muted {
+                theme::DANGER_BORDER
+            } else {
+                theme::BORDER
+            },
+        ))
+        .corner_radius(CornerRadius::same(5));
+        if ui.add_sized(Vec2::new(48.0, 21.0), mute_btn).clicked() {
+            actions.app_mute = Some((s.exe_name.clone(), !s.muted));
+        }
+
+        let plus = egui::Button::new(
+            RichText::new("+")
+                .font(theme::bold(12.0))
+                .color(theme::TEXT_MUTED),
+        )
+        .fill(theme::BG_KNOB_INNER)
+        .stroke(Stroke::new(1.0_f32, theme::BORDER))
+        .corner_radius(CornerRadius::same(5));
+        if ui
+            .add_sized(Vec2::new(22.0, 20.0), plus)
+            .on_hover_text(format!("+{step}%"))
+            .clicked()
+        {
+            actions.app_vol = Some((
+                s.exe_name.clone(),
+                s.volume.saturating_add(step).min(100),
+            ));
+        }
+
+        let minus = egui::Button::new(
+            RichText::new("−")
+                .font(theme::bold(12.0))
+                .color(theme::TEXT_MUTED),
+        )
+        .fill(theme::BG_KNOB_INNER)
+        .stroke(Stroke::new(1.0_f32, theme::BORDER))
+        .corner_radius(CornerRadius::same(5));
+        if ui
+            .add_sized(Vec2::new(22.0, 20.0), minus)
+            .on_hover_text(format!("-{step}%"))
+            .clicked()
+        {
+            actions.app_vol = Some((s.exe_name.clone(), s.volume.saturating_sub(step)));
+        }
+
+        ui.add_sized(
+            [34.0, 20.0],
+            egui::Label::new(
+                RichText::new(format!("{}%", s.volume))
+                    .font(theme::bold(11.0))
+                    .color(if s.muted {
+                        theme::TEXT_DIM
+                    } else {
+                        theme::TEXT_PRIMARY
+                    }),
+            ),
+        );
+
+        let bar_w = (ui.available_width() - 4.0).max(36.0);
+        let (bar_rect, bar_resp) =
+            ui.allocate_exact_size(Vec2::new(bar_w, 20.0), Sense::click_and_drag());
+        let active_col = if s.muted {
+            Color32::from_rgb(0x4B, 0x55, 0x63)
+        } else {
+            accent
+        };
+
+        if bar_resp.dragged() || bar_resp.clicked() {
+            if let Some(ptr) = bar_resp.interact_pointer_pos() {
+                let t = ((ptr.x - bar_rect.left()) / bar_rect.width()).clamp(0.0, 1.0);
+                let nv = (t * 100.0).round() as u8;
+                if nv != s.volume {
+                    actions.app_vol = Some((s.exe_name.clone(), nv));
+                }
+            }
+        }
+        if bar_resp.hovered() {
+            let scroll_y = ui.input(|i| i.smooth_scroll_delta.y);
+            if scroll_y.abs() > 0.5 {
+                let dir = if scroll_y > 0.0 { 1 } else { -1 };
+                let v = (s.volume as i32 + dir * step.max(1) as i32).clamp(0, 100) as u8;
+                if v != s.volume {
+                    actions.app_vol = Some((s.exe_name.clone(), v));
+                }
+            }
+        }
+
+        if ui.is_rect_visible(bar_rect) {
+            let cy = bar_rect.center().y;
+            let track_rect = egui::Rect::from_min_max(
+                Pos2::new(bar_rect.left(), cy - 2.5),
+                Pos2::new(bar_rect.right(), cy + 2.5),
+            );
+            ui.painter()
+                .rect_filled(track_rect, CornerRadius::same(99), theme::TRACK_BG);
+
+            let frac = s.volume as f32 / 100.0;
+            let fill_x = bar_rect.left() + bar_rect.width() * frac;
+            let fill_rect = egui::Rect::from_min_max(
+                Pos2::new(bar_rect.left(), cy - 2.5),
+                Pos2::new(fill_x, cy + 2.5),
+            );
+            ui.painter()
+                .rect_filled(fill_rect, CornerRadius::same(99), active_col);
+
+            let thumb_r = if bar_resp.hovered() || bar_resp.dragged() {
+                6.5
+            } else {
+                5.5
+            };
+            ui.painter()
+                .circle_filled(Pos2::new(fill_x, cy), thumb_r, active_col);
+        }
+    });
 }
 
 #[allow(clippy::too_many_arguments)]
