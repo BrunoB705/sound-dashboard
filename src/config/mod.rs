@@ -1,0 +1,57 @@
+pub mod schema;
+
+pub use schema::{AppConfig, DeviceAliases, HotkeyAction, HotkeyBinding, Profile, RouteTarget};
+
+use std::fs;
+use std::path::PathBuf;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("No se pudo crear la carpeta de configuración: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("Error leyendo/guardando config.json: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+pub fn config_path() -> PathBuf {
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join("SoundDashboard").join("config.json")
+}
+
+pub fn load_config() -> (AppConfig, Option<String>) {
+    let path = config_path();
+    if !path.exists() {
+        let cfg = AppConfig::default();
+        let warn = save_config(&cfg).err().map(|e| e.to_string());
+        return (cfg, warn);
+    }
+
+    match fs::read_to_string(&path).and_then(|s| {
+        serde_json::from_str::<AppConfig>(&s)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    }) {
+        Ok(cfg) => (cfg, None),
+        Err(err) => (
+            AppConfig::default(),
+            Some(format!("No se pudo leer config.json ({err}). Se usan valores por defecto.")),
+        ),
+    }
+}
+
+pub fn save_config(cfg: &AppConfig) -> Result<(), ConfigError> {
+    let path = config_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp_path = path.with_extension("json.tmp");
+    let data = serde_json::to_string_pretty(cfg)?;
+    fs::write(&tmp_path, data)?;
+    if path.exists() {
+        let _ = fs::remove_file(&path);
+    }
+    fs::rename(&tmp_path, &path)?;
+    Ok(())
+}

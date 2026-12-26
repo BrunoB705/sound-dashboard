@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preview 1 — Compact Studio</title>
+  <style>
+    :root {
+      --bg-canvas: #07090d;
+      --win-bg: #0f1218;
+      --card: #161a23;
+      --card-hover: #1b202b;
+      --border: #252b38;
+      --text: #eef1f6;
+      --muted: #8a94a6;
+      --speakers: #f59e0b;
+      --speakers-soft: rgba(245, 158, 11, 0.14);
+      --headphones: #3b82f6;
+      --headphones-soft: rgba(59, 130, 246, 0.16);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.16);
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg-canvas);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      gap: 14px;
+    }
+    .back-bar {
+      width: 424px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .back-bar a { color: #7aa7ff; text-decoration: none; }
+    .back-bar a:hover { text-decoration: underline; }
+
+    /* Ventana simulada eframe */
+    .window {
+      width: 424px;
+      background: var(--win-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: #12161f;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
+    }
+    .win-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .icon-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+    }
+    .icon-btn:hover { background: var(--card); color: var(--text); border-color: var(--border); }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 8px 12px 0;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      background: #12161f;
+    }
+    .tab {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 8px 6px 10px;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: color 0.12s, border-color 0.12s;
+    }
+    .tab:hover { color: var(--text); }
+    .tab.active { color: var(--text); border-bottom-color: var(--headphones); }
+
+    .content {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 495px;
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Master outputs */
+    .masters {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .master-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.15s;
+    }
+    .master-card.is-default.spk { border-color: rgba(245, 158, 11, 0.55); }
+    .master-card.is-default.hp { border-color: rgba(59, 130, 246, 0.6); }
+    .master-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 6px;
+    }
+    .master-name {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    .master-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .default-pill {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .default-pill:hover { color: var(--text); border-color: #3a4459; }
+    .master-card.is-default.spk .default-pill {
+      background: var(--speakers-soft);
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+    .master-card.is-default.hp .default-pill {
+      background: var(--headphones-soft);
+      color: #7ab3ff;
+      border-color: rgba(59, 130, 246, 0.5);
+    }
+    .vol-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mute-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #10141c;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .mute-btn.muted {
+      background: var(--danger-soft);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #f87171;
+    }
+    .vol-val {
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      min-width: 30px;
+      text-align: right;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 99px;
+      background: #272f40;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].spk::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--speakers); border: 2px solid #0f1218;
+    }
+    input[type="range"].hp::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--headphones); border: 2px solid #0f1218;
+    }
+    input[type="range"].app-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 12px; height: 12px; border-radius: 50%;
+      background: #d8e1f0; border: 2px solid #0f1218;
+    }
+
+    /* Quick profiles */
+    .chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .chip {
+      flex: 1;
+      min-width: 110px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.12s;
+    }
+    .chip:hover { background: var(--card-hover); border-color: #364056; }
+    .chip.active {
+      background: var(--headphones-soft);
+      border-color: rgba(59, 130, 246, 0.55);
+      color: #a9ceff;
+    }
+
+    /* Apps list */
+    .app-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .app-row {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .app-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .app-info {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .app-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .app-name { font-size: 13px; font-weight: 500; }
+    .app-route {
+      background: #10141c;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      outline: none;
+      cursor: pointer;
+    }
+    .app-route.spk { border-color: rgba(245, 158, 11, 0.5); color: #fcd34d; }
+    .app-route.hp { border-color: rgba(59, 130, 246, 0.55); color: #93c5fd; }
+
+    /* Footer */
+    .footer {
+      padding: 9px 14px;
+      border-top: 1px solid var(--border);
+      background: #12161f;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Other tabs */
+    .panel { display: none; flex-direction: column; gap: 10px; }
+    .panel.active { display: flex; }
+    .profile-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .profile-card h4 { font-size: 13px; margin-bottom: 3px; }
+    .profile-card p { font-size: 11.5px; color: var(--muted); }
+    .btn {
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #1e2432;
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--headphones); border-color: var(--headphones); color: white; }
+    .setting-row {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+    }
+    .kbd {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      background: #0d1016;
+      border: 1px solid var(--border);
+      padding: 3px 7px;
+      border-radius: 5px;
+      color: #a9b4c9;
+    }
+    .input-sm {
+      background: #0d1016;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      width: 155px;
+    }
+  </style>
+</head>
+<body>
+  <div class="back-bar">
+    <a href="index.html">← Volver a previews</a>
+    <span>Opción 1: Compact Studio (424px)</span>
+  </div>
+
+  <div class="window">
+    <div class="titlebar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        Sound Dashboard
+      </div>
+      <div class="win-actions">
+        <button class="icon-btn" title="Refrescar sesiones">↻</button>
+        <button class="icon-btn" title="Minimizar a la bandeja">_</button>
+        <button class="icon-btn" title="Cerrar (ocultar en tray)">×</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="mixer">Mezclador</button>
+      <button class="tab" data-tab="profiles">Perfiles</button>
+      <button class="tab" data-tab="settings">Ajustes</button>
+    </div>
+
+    <div class="content">
+      <!-- TAB: MEZCLADOR -->
+      <div class="panel active" id="tab-mixer">
+        <div class="section-title">
+          <span>Salidas principales</span>
+          <span style="color: #6b768c;">Ctrl+Alt+↑↓ Parlantes</span>
+        </div>
+
+        <div class="masters">
+          <div class="master-card spk" id="card-spk">
+            <div class="master-top">
+              <div>
+                <div class="master-name">Parlantes</div>
+                <div class="master-sub">Audio del sistema</div>
+              </div>
+              <button class="default-pill" onclick="setDefault('spk')" id="def-spk">Usar</button>
+            </div>
+            <div class="vol-row">
+              <button class="mute-btn" onclick="toggleMute('spk')" id="mute-spk">🔊</button>
+              <input type="range" class="spk" min="0" max="100" value="42" oninput="setVol('spk', this.value)" id="vol-spk" />
+              <span class="vol-val" id="val-spk">42%</span>
+            </div>
+          </div>
+
+          <div class="master-card hp is-default" id="card-hp">
+            <div class="master-top">
+              <div>
+                <div class="master-name">Auriculares</div>
+                <div class="master-sub">Micrófono USB</div>
+              </div>
+              <button class="default-pill" onclick="setDefault('hp')" id="def-hp">Default</button>
+            </div>
+            <div class="vol-row">
+              <button class="mute-btn" onclick="toggleMute('hp')" id="mute-hp">🎧</button>
+              <input type="range" class="hp" min="0" max="100" value="78" oninput="setVol('hp', this.value)" id="vol-hp" />
+              <span class="vol-val" id="val-hp">78%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-title" style="margin-top: 2px;">
+          <span>Perfiles rápidos</span>
+        </div>
+        <div class="chips">
+          <button class="chip active" onclick="applyProfile('music-discord', this)">Música + Discord</button>
+          <button class="chip" onclick="applyProfile('all-hp', this)">Todo Auriculares</button>
+          <button class="chip" onclick="applyProfile('all-spk', this)">Solo Parlantes</button>
+        </div>
+
+        <div class="section-title" style="margin-top: 2px;">
+          <span>Aplicaciones activas</span>
+          <span id="app-count">3 sesiones</span>
+        </div>
+        <div class="app-list" id="app-list"></div>
+      </div>
+
+      <!-- TAB: PERFILES -->
+      <div class="panel" id="tab-profiles">
+        <div class="section-title">
+          <span>Presets guardados</span>
+          <button class="btn btn-primary" style="padding: 4px 10px; font-size: 11px;">+ Nuevo perfil</button>
+        </div>
+        <div class="profile-card">
+          <div>
+            <h4>Música + Discord</h4>
+            <p>Chrome → Parlantes · Discord → Auriculares · Def: Auriculares</p>
+          </div>
+          <button class="btn btn-primary" onclick="switchTab('mixer')">Aplicar</button>
+        </div>
+        <div class="profile-card">
+          <div>
+            <h4>Todo Auriculares</h4>
+            <p>Default y todas las apps → Micrófono USB</p>
+          </div>
+          <button class="btn">Aplicar</button>
+        </div>
+        <div class="profile-card">
+          <div>
+            <h4>Solo Parlantes</h4>
+            <p>Default → Audio del sistema</p>
+          </div>
+          <button class="btn">Aplicar</button>
+        </div>
+      </div>
+
+      <!-- TAB: AJUSTES -->
+      <div class="panel" id="tab-settings">
+        <div class="section-title"><span>Alias de dispositivos</span></div>
+        <div class="setting-row">
+          <span>Audio del sistema</span>
+          <input class="input-sm" value="Parlantes" />
+        </div>
+        <div class="setting-row">
+          <span>Micrófono USB</span>
+          <input class="input-sm" value="Auriculares" />
+        </div>
+
+        <div class="section-title" style="margin-top: 6px;"><span>Atajos globales</span></div>
+        <div class="setting-row"><span>Subir Parlantes</span><span class="kbd">Ctrl + Alt + ↑</span></div>
+        <div class="setting-row"><span>Bajar Parlantes</span><span class="kbd">Ctrl + Alt + ↓</span></div>
+        <div class="setting-row"><span>Mutear Parlantes</span><span class="kbd">Ctrl + Alt + M</span></div>
+        <div class="setting-row"><span>Perfil: Música + Discord</span><span class="kbd">Ctrl + Alt + 1</span></div>
+        <div class="setting-row"><span>Perfil: Todo Auriculares</span><span class="kbd">Ctrl + Alt + 2</span></div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>Eventos COM activos · 0% CPU</span>
+      <span>config.json sincronizado</span>
+    </div>
+  </div>
+
+  <script>
+    const apps = [
+      { id: "chrome", name: "Google Chrome", icon: "C", color: "#2563eb", vol: 65, muted: false, route: "spk" },
+      { id: "discord", name: "Discord", icon: "D", color: "#5865f2", vol: 90, muted: false, route: "hp" },
+      { id: "unity", name: "Unity Editor", icon: "U", color: "#475569", vol: 50, muted: false, route: "def" }
+    ];
+    const mutedState = { spk: false, hp: false };
+
+    function renderApps() {
+      const el = document.getElementById("app-list");
+      el.innerHTML = apps.map(a => `
+        <div class="app-row">
+          <div class="app-head">
+            <div class="app-info">
+              <div class="app-icon" style="background:${a.color}26; color:#e5edff; border:1px solid ${a.color}66;">${a.icon}</div>
+              <span class="app-name">${a.name}</span>
+            </div>
+            <select class="app-route ${a.route}" onchange="setRoute('${a.id}', this.value)">
+              <option value="def" ${a.route === 'def' ? 'selected' : ''}>Predeterminado</option>
+              <option value="spk" ${a.route === 'spk' ? 'selected' : ''}>Parlantes</option>
+              <option value="hp" ${a.route === 'hp' ? 'selected' : ''}>Auriculares</option>
+            </select>
+          </div>
+          <div class="vol-row">
+            <button class="mute-btn ${a.muted ? 'muted' : ''}" onclick="toggleAppMute('${a.id}')">${a.muted ? '🔇' : '🔊'}</button>
+            <input type="range" class="app-slider" min="0" max="100" value="${a.vol}" oninput="setAppVol('${a.id}', this.value)" />
+            <span class="vol-val" id="aval-${a.id}">${a.vol}%</span>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function setDefault(dev) {
+      document.getElementById("card-spk").classList.toggle("is-default", dev === "spk");
+      document.getElementById("card-hp").classList.toggle("is-default", dev === "hp");
+      document.getElementById("def-spk").textContent = dev === "spk" ? "Default" : "Usar";
+      document.getElementById("def-hp").textContent = dev === "hp" ? "Default" : "Usar";
+    }
+    function toggleMute(dev) {
+      mutedState[dev] = !mutedState[dev];
+      const btn = document.getElementById("mute-" + dev);
+      btn.classList.toggle("muted", mutedState[dev]);
+      btn.textContent = mutedState[dev] ? "🔇" : (dev === "spk" ? "🔊" : "🎧");
+    }
+    function setVol(dev, v) { document.getElementById("val-" + dev).textContent = v + "%"; }
+    function setRoute(id, r) { apps.find(a => a.id === id).route = r; renderApps(); }
+    function toggleAppMute(id) { const a = apps.find(x => x.id === id); a.muted = !a.muted; renderApps(); }
+    function setAppVol(id, v) { apps.find(x => x.id === id).vol = v; document.getElementById("aval-" + id).textContent = v + "%"; }
+
+    function applyProfile(name, btn) {
+      document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+      btn.classList.add("active");
+      if (name === "music-discord") {
+        setDefault("hp");
+        apps[0].route = "spk"; apps[1].route = "hp"; apps[2].route = "def";
+      } else if (name === "all-hp") {
+        setDefault("hp");
+        apps.forEach(a => a.route = "hp");
+      } else if (name === "all-spk") {
+        setDefault("spk");
+        apps.forEach(a => a.route = "spk");
+      }
+      renderApps();
+    }
+
+    function switchTab(id) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === id));
+      document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + id));
+    }
+    document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => switchTab(t.dataset.tab)));
+
+    renderApps();
+  </script>
+</body>
+</html>

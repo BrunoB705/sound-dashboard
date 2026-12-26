@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preview 3 — Audio Console</title>
+  <style>
+    :root {
+      --bg-canvas: #08090b;
+      --win-bg: #111216;
+      --strip: #181a20;
+      --strip-master: #1a1d24;
+      --border: #282c36;
+      --text: #eceff4;
+      --muted: #8890a0;
+      --spk: #fb923c;
+      --hp: #38bdf8;
+      --ok: #34d399;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg-canvas);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      gap: 14px;
+    }
+    .back-bar {
+      width: 720px; max-width: 100%;
+      display: flex; justify-content: space-between; font-size: 12px; color: var(--muted);
+    }
+    .back-bar a { color: #67d4ff; text-decoration: none; }
+
+    .window {
+      width: 720px; max-width: 100%;
+      background: var(--win-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 26px 70px rgba(0, 0, 0, 0.72);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 14px;
+      background: #15171d;
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+    }
+    .brand { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+    .profile-bar { display: flex; gap: 6px; }
+    .p-btn {
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--strip);
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .p-btn:hover { color: var(--text); }
+    .p-btn.active { background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.5); color: #6ee7b7; }
+    .tool-btn {
+      padding: 5px 9px; border-radius: 6px; border: 1px solid var(--border);
+      background: transparent; color: var(--muted); font-size: 12px; cursor: pointer;
+    }
+    .tool-btn:hover { color: var(--text); background: var(--strip); }
+
+    /* Console strips */
+    .console {
+      display: flex;
+      gap: 10px;
+      padding: 16px 14px;
+      overflow-x: auto;
+      align-items: stretch;
+    }
+    .divider {
+      width: 1px;
+      background: var(--border);
+      margin: 4px 2px;
+      flex-shrink: 0;
+    }
+    .strip {
+      width: 104px;
+      flex-shrink: 0;
+      background: var(--strip);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .strip.master { background: var(--strip-master); width: 114px; }
+    .strip.is-default.spk { border-color: rgba(251, 146, 60, 0.6); }
+    .strip.is-default.hp { border-color: rgba(56, 189, 248, 0.6); }
+
+    .strip-head { text-align: center; width: 100%; }
+    .strip-tag {
+      font-size: 9.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+    .strip-name {
+      font-size: 12px;
+      font-weight: 600;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .def-pill {
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .strip.is-default.spk .def-pill { background: rgba(251, 146, 60, 0.16); color: var(--spk); border-color: rgba(251, 146, 60, 0.5); }
+    .strip.is-default.hp .def-pill { background: rgba(56, 189, 248, 0.16); color: var(--hp); border-color: rgba(56, 189, 248, 0.5); }
+
+    .route-pill {
+      width: 100%;
+      padding: 4px 0;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #101216;
+      color: var(--text);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .route-pill.spk { border-color: rgba(251, 146, 60, 0.55); color: var(--spk); }
+    .route-pill.hp { border-color: rgba(56, 189, 248, 0.55); color: var(--hp); }
+
+    .fader-wrap {
+      height: 185px;
+      width: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      background: #101115;
+      border: 1px solid #22252f;
+      border-radius: 8px;
+    }
+    .fader-wrap input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 162px;
+      height: 6px;
+      transform: rotate(-90deg);
+      background: #282d3a;
+      border-radius: 99px;
+      cursor: pointer;
+    }
+    .fader-wrap input[type="range"].spk::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 16px; height: 26px; border-radius: 4px;
+      background: var(--spk); border: 2px solid #101115;
+    }
+    .fader-wrap input[type="range"].hp::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 16px; height: 26px; border-radius: 4px;
+      background: var(--hp); border: 2px solid #101115;
+    }
+    .fader-wrap input[type="range"].app::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 14px; height: 22px; border-radius: 4px;
+      background: #dce2ec; border: 2px solid #101115;
+    }
+
+    .pct { font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
+    .mute-btn {
+      width: 100%;
+      padding: 6px 0;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #12141a;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mute-btn.muted {
+      background: rgba(248, 113, 113, 0.16);
+      border-color: rgba(248, 113, 113, 0.55);
+      color: var(--danger);
+    }
+
+    .foot {
+      padding: 9px 14px;
+      background: #15171d;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="back-bar">
+    <a href="index.html">← Volver a previews</a>
+    <span>Opción 3: Audio Console (720×470)</span>
+  </div>
+
+  <div class="window">
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span>Sound Dashboard</div>
+      <div class="profile-bar">
+        <button class="p-btn active" onclick="applyProfile('music-discord', this)">Música + Discord</button>
+        <button class="p-btn" onclick="applyProfile('all-hp', this)">Todo Auriculares</button>
+        <button class="p-btn" onclick="applyProfile('all-spk', this)">Solo Parlantes</button>
+      </div>
+      <div style="display:flex; gap:4px;">
+        <button class="tool-btn" title="Refrescar">↻</button>
+        <button class="tool-btn" title="Ajustes">⚙</button>
+      </div>
+    </div>
+
+    <div class="console">
+      <!-- Master Parlantes -->
+      <div class="strip master spk" id="m-spk">
+        <div class="strip-head">
+          <div class="strip-tag" style="color: var(--spk);">Master</div>
+          <div class="strip-name">Parlantes</div>
+        </div>
+        <button class="def-pill" id="def-spk" onclick="setDefault('spk')">Usar</button>
+        <div class="fader-wrap">
+          <input type="range" class="spk" min="0" max="100" value="42" oninput="setVol('spk', this.value)" />
+        </div>
+        <div class="pct" id="val-spk">42%</div>
+        <button class="mute-btn" id="mute-spk" onclick="toggleMute('spk')">MUTE</button>
+      </div>
+
+      <!-- Master Auriculares -->
+      <div class="strip master hp is-default" id="m-hp">
+        <div class="strip-head">
+          <div class="strip-tag" style="color: var(--hp);">Master</div>
+          <div class="strip-name">Auriculares</div>
+        </div>
+        <button class="def-pill" id="def-hp" onclick="setDefault('hp')">DEFAULT</button>
+        <div class="fader-wrap">
+          <input type="range" class="hp" min="0" max="100" value="78" oninput="setVol('hp', this.value)" />
+        </div>
+        <div class="pct" id="val-hp">78%</div>
+        <button class="mute-btn" id="mute-hp" onclick="toggleMute('hp')">MUTE</button>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- App strips -->
+      <div id="app-strips" style="display:flex; gap:10px;"></div>
+    </div>
+
+    <div class="foot">
+      <span>Clic en la salida de cada canal para ciclar: Default → Parlantes → Auriculares</span>
+      <span>0% CPU en reposo</span>
+    </div>
+  </div>
+
+  <script>
+    const apps = [
+      { id: "chrome", name: "Chrome", vol: 65, muted: false, route: "spk" },
+      { id: "discord", name: "Discord", vol: 90, muted: false, route: "hp" },
+      { id: "unity", name: "Unity", vol: 50, muted: false, route: "def" },
+      { id: "steam", name: "Steam", vol: 30, muted: true, route: "hp" }
+    ];
+    const muted = { spk: false, hp: false };
+    const routeLabel = { def: "Default", spk: "Parlantes", hp: "Auriculares" };
+    const routeOrder = ["def", "spk", "hp"];
+
+    function render() {
+      document.getElementById("app-strips").innerHTML = apps.map(a => `
+        <div class="strip">
+          <div class="strip-head">
+            <div class="strip-tag">App</div>
+            <div class="strip-name">${a.name}</div>
+          </div>
+          <button class="route-pill ${a.route}" onclick="cycleRoute('${a.id}')">${routeLabel[a.route]}</button>
+          <div class="fader-wrap">
+            <input type="range" class="app" min="0" max="100" value="${a.vol}" oninput="setAppVol('${a.id}', this.value)" />
+          </div>
+          <div class="pct" id="av-${a.id}">${a.vol}%</div>
+          <button class="mute-btn ${a.muted ? 'muted' : ''}" onclick="toggleAppMute('${a.id}')">${a.muted ? 'MUTED' : 'MUTE'}</button>
+        </div>
+      `).join("");
+    }
+
+    function setDefault(d) {
+      document.getElementById("m-spk").classList.toggle("is-default", d === "spk");
+      document.getElementById("m-hp").classList.toggle("is-default", d === "hp");
+      document.getElementById("def-spk").textContent = d === "spk" ? "DEFAULT" : "Usar";
+      document.getElementById("def-hp").textContent = d === "hp" ? "DEFAULT" : "Usar";
+    }
+    function toggleMute(d) {
+      muted[d] = !muted[d];
+      const b = document.getElementById("mute-" + d);
+      b.classList.toggle("muted", muted[d]);
+      b.textContent = muted[d] ? "MUTED" : "MUTE";
+    }
+    function setVol(d, v) { document.getElementById("val-" + d).textContent = v + "%"; }
+    function cycleRoute(id) {
+      const a = apps.find(x => x.id === id);
+      a.route = routeOrder[(routeOrder.indexOf(a.route) + 1) % 3];
+      render();
+    }
+    function setAppVol(id, v) { apps.find(x => x.id === id).vol = v; document.getElementById("av-" + id).textContent = v + "%"; }
+    function toggleAppMute(id) { const a = apps.find(x => x.id === id); a.muted = !a.muted; render(); }
+
+    function applyProfile(p, btn) {
+      document.querySelectorAll(".p-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      if (p === "music-discord") { setDefault("hp"); apps[0].route = "spk"; apps[1].route = "hp"; apps[2].route = "def"; }
+      if (p === "all-hp") { setDefault("hp"); apps.forEach(a => a.route = "hp"); }
+      if (p === "all-spk") { setDefault("spk"); apps.forEach(a => a.route = "spk"); }
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>

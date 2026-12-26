@@ -1,0 +1,718 @@
+pub mod knob;
+pub mod profiles;
+pub mod settings;
+pub mod theme;
+
+use crate::audio::{AppSession, AudioSnapshot};
+use crate::config::{AppConfig, RouteTarget};
+use egui::{Align, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, Vec2};
+use knob::{rotary_knob, step_buttons};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActiveView {
+    Console,
+    Profiles,
+    Settings,
+}
+
+#[derive(Debug, Default)]
+pub struct ConsoleActions {
+    pub master_vol: Option<(String, u8)>,
+    pub master_mute: Option<(String, bool)>,
+    pub set_default: Option<String>,
+    pub app_vol: Option<(String, u8)>,
+    pub app_mute: Option<(String, bool)>,
+    pub app_route: Option<(String, RouteTarget)>,
+    pub apply_profile: Option<usize>,
+    pub reorder_apps: Option<(String, String)>,
+    pub toggle_pin: Option<String>,
+    pub refresh: bool,
+    pub minimize_to_tray: bool,
+    pub config_changed: bool,
+}
+
+pub fn show_topbar(
+    ui: &mut Ui,
+    cfg: &AppConfig,
+    view: &mut ActiveView,
+    actions: &mut ConsoleActions,
+) {
+    Frame::new()
+        .fill(theme::BG_TOPBAR)
+        .inner_margin(Margin::symmetric(14, 10))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                // Brand + live green dot
+                let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+                ui.painter().circle_filled(dot_rect.center(), 3.6, theme::OK);
+                ui.label(
+                    RichText::new("Sound Dashboard")
+                        .size(13.0)
+                        .strong()
+                        .color(theme::TEXT_PRIMARY),
+                );
+                ui.add_space(12.0);
+
+                // Barra de perfiles 1-clic
+                for (idx, p) in cfg.profiles.iter().take(4).enumerate() {
+                    let is_active = cfg.active_profile == Some(idx) && *view == ActiveView::Console;
+                    let btn = egui::Button::new(
+                        RichText::new(&p.name).size(11.5).color(if is_active {
+                            theme::OK
+                        } else {
+                            theme::TEXT_MUTED
+                        }),
+                    )
+                    .fill(if is_active {
+                        theme::OK_SOFT
+                    } else {
+                        theme::BG_STRIP
+                    })
+                    .stroke(Stroke::new(
+                        1.0,
+                        if is_active {
+                            theme::OK
+                        } else {
+                            theme::BORDER
+                        },
+                    ))
+                    .corner_radius(CornerRadius::same(6));
+
+                    if ui.add(btn).clicked() {
+                        *view = ActiveView::Console;
+                        actions.apply_profile = Some(idx);
+                    }
+                }
+
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui
+                        .button("—")
+                        .on_hover_text("Ocultar en la bandeja del sistema")
+                        .clicked()
+                    {
+                        actions.minimize_to_tray = true;
+                    }
+                    let settings_active = *view == ActiveView::Settings;
+                    if ui
+                        .selectable_label(settings_active, "Ajustes")
+                        .clicked()
+                    {
+                        *view = if settings_active {
+                            ActiveView::Console
+                        } else {
+                            ActiveView::Settings
+                        };
+                    }
+                    let prof_active = *view == ActiveView::Profiles;
+                    if ui
+                        .selectable_label(prof_active, "Perfiles")
+                        .clicked()
+                    {
+                        *view = if prof_active {
+                            ActiveView::Console
+                        } else {
+                            ActiveView::Profiles
+                        };
+                    }
+                    if ui.button("↻").on_hover_text("Refrescar sesiones").clicked() {
+                        actions.refresh = true;
+                    }
+                });
+            });
+        });
+}
+
+pub fn show_filterbar(
+    ui: &mut Ui,
+    cfg: &mut AppConfig,
+    search: &mut String,
+    visible_count: usize,
+    total_count: usize,
+    scroll_delta: &mut f32,
+    actions: &mut ConsoleActions,
+) {
+    Frame::new()
+        .fill(theme::BG_FILTERBAR)
+        .inner_margin(Margin::symmetric(14, 7))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(search)
+                        .hint_text("Filtrar app...")
+                        .desired_width(145.0),
+                );
+                if ui
+                    .selectable_label(cfg.active_only, "Solo con audio")
+                    .on_hover_text("Mostrar solo apps reproduciendo audio ahora")
+                    .clicked()
+                {
+                    cfg.active_only = !cfg.active_only;
+                    actions.config_changed = true;
+                }
+                if ui
+                    .selectable_label(cfg.compact_mode, "Compacto")
+                    .on_hover_text("Tarjetas más angostas para ver más apps a la vez")
+                    .clicked()
+                {
+                    cfg.compact_mode = !cfg.compact_mode;
+                    actions.config_changed = true;
+                }
+
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.small_button("›").on_hover_text("Desplazar derecha").clicked() {
+                        *scroll_delta += 240.0;
+                    }
+                    if ui.small_button("‹").on_hover_text("Desplazar izquierda").clicked() {
+                        *scroll_delta -= 240.0;
+                    }
+                    ui.label(
+                        RichText::new(format!("{visible_count} de {total_count} apps"))
+                            .size(11.0)
+                            .color(theme::TEXT_MUTED),
+                    );
+                });
+            });
+        });
+}
+
+pub fn show_console(
+    ui: &mut Ui,
+    cfg: &mut AppConfig,
+    snap: &AudioSnapshot,
+    search: &str,
+    scroll_offset_x: &mut f32,
+    scroll_delta: f32,
+    actions: &mut ConsoleActions,
+) {
+    let q = search.trim().to_lowercase();
+    let visible: Vec<&AppSession> = snap
+        .sessions
+        .iter()
+        .filter(|s| !cfg.active_only || s.is_playing)
+        .filter(|s| {
+            q.is_empty()
+                || s.display_name.to_lowercase().contains(&q)
+                || s.exe_name.to_lowercase().contains(&q)
+        })
+        .collect();
+
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+
+        // Sección MASTER fija a la izquierda (expandible / contraíble)
+        if cfg.masters_collapsed {
+            let spk_col = snap
+                .speakers()
+                .map(|d| if d.muted { theme::DANGER } else { theme::SPK })
+                .unwrap_or(theme::TEXT_DIM);
+            let hp_col = snap
+                .headphones()
+                .map(|d| if d.muted { theme::DANGER } else { theme::HP })
+                .unwrap_or(theme::TEXT_DIM);
+
+            let (rail_rect, rail_resp) =
+                ui.allocate_exact_size(Vec2::new(34.0, 266.0), Sense::click());
+            if ui.is_rect_visible(rail_rect) {
+                let p = ui.painter();
+                let border = if rail_resp.hovered() {
+                    theme::BORDER_HOVER
+                } else {
+                    theme::BORDER
+                };
+                p.rect(
+                    rail_rect,
+                    CornerRadius::same(10),
+                    theme::BG_MASTER,
+                    Stroke::new(1.0, border),
+                    egui::StrokeKind::Inside,
+                );
+                p.text(
+                    egui::pos2(rail_rect.center().x, rail_rect.top() + 18.0),
+                    egui::Align2::CENTER_CENTER,
+                    "›",
+                    egui::FontId::proportional(16.0),
+                    theme::TEXT_MUTED,
+                );
+                // Etiqueta compacta vertical M-A-S-T-E-R
+                let letters = ["M", "A", "S", "T", "E", "R"];
+                let start_y = rail_rect.center().y - 36.0;
+                for (i, ch) in letters.iter().enumerate() {
+                    p.text(
+                        egui::pos2(rail_rect.center().x, start_y + i as f32 * 13.5),
+                        egui::Align2::CENTER_CENTER,
+                        *ch,
+                        egui::FontId::proportional(9.5),
+                        theme::TEXT_MUTED,
+                    );
+                }
+                // 2 puntitos de estado (Parlantes / Auriculares)
+                p.circle_filled(
+                    egui::pos2(rail_rect.center().x, rail_rect.bottom() - 28.0),
+                    4.0,
+                    spk_col,
+                );
+                p.circle_filled(
+                    egui::pos2(rail_rect.center().x, rail_rect.bottom() - 14.0),
+                    4.0,
+                    hp_col,
+                );
+            }
+            if rail_resp
+                .on_hover_text("Expandir canales Master")
+                .clicked()
+            {
+                cfg.masters_collapsed = false;
+                actions.config_changed = true;
+            }
+        } else {
+            show_master_strip(
+                ui,
+                &cfg.aliases.speakers.label,
+                snap.speakers(),
+                theme::SPK,
+                theme::SPK_SOFT,
+                theme::SPK_BORDER,
+                cfg.volume_step,
+                "master_spk",
+                actions,
+            );
+            show_master_strip(
+                ui,
+                &cfg.aliases.headphones.label,
+                snap.headphones(),
+                theme::HP,
+                theme::HP_SOFT,
+                theme::HP_BORDER,
+                cfg.volume_step,
+                "master_hp",
+                actions,
+            );
+
+            // Botón angosto para contraer Master
+            let btn = egui::Button::new(RichText::new("‹").size(15.0).color(theme::TEXT_MUTED))
+                .fill(theme::BG_TOPBAR)
+                .stroke(Stroke::new(1.0, theme::BORDER))
+                .corner_radius(CornerRadius::same(6));
+            if ui
+                .add_sized(Vec2::new(20.0, 266.0), btn)
+                .on_hover_text("Contraer sección Master")
+                .clicked()
+            {
+                cfg.masters_collapsed = true;
+                actions.config_changed = true;
+            }
+        }
+
+        // Separador vertical
+        let (sep_rect, _) = ui.allocate_exact_size(Vec2::new(1.0, 266.0), Sense::hover());
+        ui.painter().line_segment(
+            [sep_rect.center_top(), sep_rect.center_bottom()],
+            Stroke::new(1.0, theme::BORDER),
+        );
+
+        // Área de aplicaciones con scroll horizontal
+        if scroll_delta.abs() > 0.1 {
+            *scroll_offset_x = (*scroll_offset_x + scroll_delta).max(0.0);
+        }
+
+        let scroll_out = egui::ScrollArea::horizontal()
+            .id_salt("apps_horizontal_scroll")
+            .horizontal_scroll_offset(*scroll_offset_x)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+
+                    if visible.is_empty() {
+                        ui.add_space(20.0);
+                        ui.label(
+                            RichText::new("No hay aplicaciones con sesiones de audio visibles.")
+                                .color(theme::TEXT_MUTED)
+                                .size(12.5),
+                        );
+                    }
+
+                    let drag_id = egui::Id::new("dragging_app_exe");
+                    let currently_dragging: Option<String> =
+                        ui.data(|d| d.get_temp(drag_id));
+                    let mut dropped_pair: Option<(String, String)> = None;
+
+                    for s in &visible {
+                        let exe_key = s.exe_name.to_lowercase();
+                        let is_pinned = cfg.pinned_apps.contains(&exe_key);
+                        let is_drag_source = currently_dragging.as_deref() == Some(exe_key.as_str());
+
+                        let (strip_rect, handle_resp) = show_app_strip(
+                            ui,
+                            s,
+                            cfg.compact_mode,
+                            cfg.volume_step,
+                            is_pinned,
+                            is_drag_source,
+                            snap.routing_supported,
+                            actions,
+                        );
+
+                        if handle_resp.drag_started() {
+                            ui.data_mut(|d| d.insert_temp(drag_id, exe_key.clone()));
+                        }
+                        if let Some(src) = &currently_dragging {
+                            if src != &exe_key {
+                                if let Some(ptr) = ui.input(|i| i.pointer.hover_pos()) {
+                                    if strip_rect.contains(ptr) {
+                                        ui.painter().rect_stroke(
+                                            strip_rect,
+                                            CornerRadius::same(10),
+                                            Stroke::new(1.5, theme::OK),
+                                            egui::StrokeKind::Inside,
+                                        );
+                                        if ui.input(|i| i.pointer.any_released()) {
+                                            dropped_pair = Some((src.clone(), exe_key.clone()));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if let Some(pair) = dropped_pair {
+                        actions.reorder_apps = Some(pair);
+                        ui.data_mut(|d| d.remove::<String>(drag_id));
+                    } else if ui.input(|i| i.pointer.any_released()) && currently_dragging.is_some() {
+                        ui.data_mut(|d| d.remove::<String>(drag_id));
+                    }
+                });
+            });
+
+        *scroll_offset_x = scroll_out.state.offset.x;
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn show_master_strip(
+    ui: &mut Ui,
+    alias: &str,
+    device: Option<&crate::audio::AudioDevice>,
+    accent: egui::Color32,
+    soft_bg: egui::Color32,
+    border_col: egui::Color32,
+    step: u8,
+    id_tag: &str,
+    actions: &mut ConsoleActions,
+) {
+    let is_default = device.map(|d| d.is_default).unwrap_or(false);
+    let vol = device.map(|d| d.volume).unwrap_or(0);
+    let muted = device.map(|d| d.muted).unwrap_or(false);
+    let sub = device
+        .map(|d| shorten_device_name(&d.name))
+        .unwrap_or_else(|| "Desconectado".to_string());
+
+    let frame_stroke = if is_default {
+        Stroke::new(1.0, border_col)
+    } else {
+        Stroke::new(1.0, theme::BORDER)
+    };
+
+    Frame::new()
+        .fill(theme::BG_MASTER)
+        .stroke(frame_stroke)
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(Margin::symmetric(9, 10))
+        .show(ui, |ui| {
+            ui.set_width(108.0);
+            ui.vertical_centered(|ui| {
+                ui.spacing_mut().item_spacing.y = 7.0;
+                ui.label(RichText::new("MASTER").size(9.0).strong().color(accent));
+                ui.label(
+                    RichText::new(alias)
+                        .size(12.5)
+                        .strong()
+                        .color(theme::TEXT_PRIMARY),
+                );
+                ui.label(RichText::new(sub).size(9.5).color(theme::TEXT_MUTED));
+
+                let pill_btn = egui::Button::new(
+                    RichText::new(if is_default { "DEFAULT" } else { "Usar" })
+                        .size(10.0)
+                        .strong()
+                        .color(if is_default { accent } else { theme::TEXT_MUTED }),
+                )
+                .fill(if is_default { soft_bg } else { theme::BG_CONTROL })
+                .stroke(Stroke::new(
+                    1.0,
+                    if is_default { border_col } else { theme::BORDER },
+                ))
+                .corner_radius(CornerRadius::same(99));
+
+                if ui.add_enabled(device.is_some(), pill_btn).clicked() {
+                    if let Some(d) = device {
+                        actions.set_default = Some(d.id.clone());
+                    }
+                }
+
+                let (_, new_vol) = rotary_knob(
+                    ui,
+                    egui::Id::new(id_tag),
+                    vol,
+                    accent,
+                    muted,
+                    78.0,
+                    step,
+                );
+                if let (Some(nv), Some(d)) = (new_vol, device) {
+                    actions.master_vol = Some((d.id.clone(), nv));
+                }
+
+                if let Some(sv) = step_buttons(ui, vol, step) {
+                    if let Some(d) = device {
+                        actions.master_vol = Some((d.id.clone(), sv));
+                    }
+                }
+
+                let mute_btn = egui::Button::new(
+                    RichText::new(if muted { "MUTED" } else { "MUTE" })
+                        .size(10.5)
+                        .strong()
+                        .color(if muted {
+                            theme::DANGER
+                        } else {
+                            theme::TEXT_MUTED
+                        }),
+                )
+                .fill(if muted {
+                    theme::DANGER_SOFT
+                } else {
+                    theme::BG_CONTROL
+                })
+                .stroke(Stroke::new(
+                    1.0,
+                    if muted {
+                        theme::DANGER_BORDER
+                    } else {
+                        theme::BORDER
+                    },
+                ))
+                .corner_radius(CornerRadius::same(6));
+
+                if ui
+                    .add_enabled(device.is_some(), mute_btn)
+                    .clicked()
+                {
+                    if let Some(d) = device {
+                        actions.master_mute = Some((d.id.clone(), !muted));
+                    }
+                }
+            });
+        });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn show_app_strip(
+    ui: &mut Ui,
+    s: &AppSession,
+    compact: bool,
+    step: u8,
+    is_pinned: bool,
+    is_drag_source: bool,
+    routing_supported: bool,
+    actions: &mut ConsoleActions,
+) -> (egui::Rect, egui::Response) {
+    let width = if compact { 88.0 } else { 102.0 };
+    let knob_size = if compact { 64.0 } else { 76.0 };
+    let accent = match s.route {
+        RouteTarget::Speakers => theme::SPK,
+        RouteTarget::Headphones => theme::HP,
+        RouteTarget::Default => theme::DEFAULT_ROUTE,
+    };
+
+    let mut handle_resp = None;
+    let frame_resp = Frame::new()
+        .fill(theme::BG_STRIP)
+        .stroke(Stroke::new(
+            1.0,
+            if is_drag_source {
+                theme::OK
+            } else {
+                theme::BORDER
+            },
+        ))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(Margin::symmetric(8, 8))
+        .show(ui, |ui| {
+            ui.set_width(width);
+            ui.vertical_centered(|ui| {
+                ui.spacing_mut().item_spacing.y = if compact { 5.0 } else { 6.5 };
+
+                // Barra superior: handle drag ⋮⋮ y estrella ★ fijar
+                ui.horizontal(|ui| {
+                    let h = ui
+                        .add(
+                            egui::Label::new(
+                                RichText::new("⋮⋮").size(12.0).color(theme::TEXT_DIM),
+                            )
+                            .sense(Sense::drag()),
+                        )
+                        .on_hover_text("Arrastrá para reordenar")
+                        .on_hover_cursor(egui::CursorIcon::Grab);
+                    handle_resp = Some(h);
+
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let star_txt = if is_pinned { "★" } else { "☆" };
+                        let star_col = if is_pinned {
+                            theme::GOLD
+                        } else {
+                            theme::TEXT_DIM
+                        };
+                        if ui
+                            .add(
+                                egui::Label::new(RichText::new(star_txt).size(12.5).color(star_col))
+                                    .sense(Sense::click()),
+                            )
+                            .on_hover_text("Fijar al inicio")
+                            .clicked()
+                        {
+                            actions.toggle_pin = Some(s.exe_name.to_lowercase());
+                        }
+                    });
+                });
+
+                // Nombre + puntito si reproduce audio ahora
+                ui.horizontal(|ui| {
+                    if s.is_playing {
+                        let (d, _) = ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
+                        ui.painter().circle_filled(d.center(), 2.8, theme::OK);
+                    }
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(&s.display_name)
+                                .size(12.0)
+                                .strong()
+                                .color(theme::TEXT_PRIMARY),
+                        )
+                        .truncate(),
+                    );
+                });
+
+                if !compact {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(&s.exe_name).size(9.5).color(theme::TEXT_MUTED),
+                        )
+                        .truncate(),
+                    );
+                }
+
+                // Selector segmentado D | P | A
+                Frame::new()
+                    .fill(theme::BG_CONTROL)
+                    .stroke(Stroke::new(1.0, theme::BORDER))
+                    .corner_radius(CornerRadius::same(6))
+                    .inner_margin(Margin::same(2))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            let seg_w = (width - 10.0) / 3.0;
+                            for target in [
+                                RouteTarget::Default,
+                                RouteTarget::Speakers,
+                                RouteTarget::Headphones,
+                            ] {
+                                let active = s.route == target;
+                                let (bg, fg) = if active {
+                                    match target {
+                                        RouteTarget::Default => {
+                                            (egui::Color32::from_rgb(0x29, 0x30, 0x40), theme::TEXT_PRIMARY)
+                                        }
+                                        RouteTarget::Speakers => (theme::SPK_SOFT, theme::SPK),
+                                        RouteTarget::Headphones => (theme::HP_SOFT, theme::HP),
+                                    }
+                                } else {
+                                    (egui::Color32::TRANSPARENT, theme::TEXT_MUTED)
+                                };
+                                let btn = egui::Button::new(
+                                    RichText::new(target.short_label())
+                                        .size(10.0)
+                                        .strong()
+                                        .color(fg),
+                                )
+                                .fill(bg)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(CornerRadius::same(4));
+                                if ui
+                                    .add_enabled(routing_supported, btn)
+                                    .on_hover_text(target.display_name())
+                                    .clicked()
+                                {
+                                    actions.app_route = Some((s.exe_name.clone(), target));
+                                }
+                                let _ = seg_w;
+                            }
+                        });
+                    });
+
+                // Knob rotatorio
+                let (_, new_vol) = rotary_knob(
+                    ui,
+                    egui::Id::new(("app_knob", &s.exe_name)),
+                    s.volume,
+                    accent,
+                    s.muted,
+                    knob_size,
+                    step,
+                );
+                if let Some(nv) = new_vol {
+                    actions.app_vol = Some((s.exe_name.clone(), nv));
+                }
+
+                // Botones chiquitos - 5% +
+                if let Some(sv) = step_buttons(ui, s.volume, step) {
+                    actions.app_vol = Some((s.exe_name.clone(), sv));
+                }
+
+                // Botón MUTE
+                let mute_btn = egui::Button::new(
+                    RichText::new(if s.muted { "MUTED" } else { "MUTE" })
+                        .size(10.0)
+                        .strong()
+                        .color(if s.muted {
+                            theme::DANGER
+                        } else {
+                            theme::TEXT_MUTED
+                        }),
+                )
+                .fill(if s.muted {
+                    theme::DANGER_SOFT
+                } else {
+                    theme::BG_CONTROL
+                })
+                .stroke(Stroke::new(
+                    1.0,
+                    if s.muted {
+                        theme::DANGER_BORDER
+                    } else {
+                        theme::BORDER
+                    },
+                ))
+                .corner_radius(CornerRadius::same(6));
+
+                if ui.add_sized(Vec2::new(width, 22.0), mute_btn).clicked() {
+                    actions.app_mute = Some((s.exe_name.clone(), !s.muted));
+                }
+            });
+        });
+
+    (
+        frame_resp.response.rect,
+        handle_resp.expect("drag handle creado"),
+    )
+}
+
+fn shorten_device_name(name: &str) -> String {
+    if let (Some(start), Some(end)) = (name.find('('), name.rfind(')')) {
+        if end > start {
+            let inner = &name[start + 1..end];
+            return inner.chars().take(18).collect();
+        }
+    }
+    name.chars().take(18).collect()
+}

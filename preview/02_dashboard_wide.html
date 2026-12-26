@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preview 2 — Dashboard Horizontal</title>
+  <style>
+    :root {
+      --bg-canvas: #06080c;
+      --win-bg: #0c0e14;
+      --sidebar: #10131b;
+      --card: #151923;
+      --border: #232938;
+      --text: #eef1f7;
+      --muted: #8490a6;
+      --indigo: #6366f1;
+      --indigo-soft: rgba(99, 102, 241, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --cyan: #06b6d4;
+      --cyan-soft: rgba(6, 182, 212, 0.15);
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg-canvas);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      gap: 14px;
+    }
+    .back-bar {
+      width: 780px;
+      max-width: 100%;
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .back-bar a { color: #8b8dff; text-decoration: none; }
+
+    .window {
+      width: 780px;
+      max-width: 100%;
+      height: 500px;
+      background: var(--win-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 26px 70px rgba(0, 0, 0, 0.7);
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 270px 1fr;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: -6px;
+    }
+    .dev-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .dev-card.is-default.spk { border-color: rgba(245, 158, 11, 0.55); }
+    .dev-card.is-default.hp { border-color: rgba(6, 182, 212, 0.55); }
+    .dev-head { display: flex; justify-content: space-between; align-items: center; }
+    .dev-title { font-size: 13px; font-weight: 600; }
+    .dev-hw { font-size: 10.5px; color: var(--muted); }
+    .def-btn {
+      font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 99px;
+      border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer;
+    }
+    .dev-card.is-default.spk .def-btn { background: var(--amber-soft); color: #fbbf24; border-color: rgba(245, 158, 11, 0.45); }
+    .dev-card.is-default.hp .def-btn { background: var(--cyan-soft); color: #67e8f9; border-color: rgba(6, 182, 212, 0.45); }
+
+    .slider-line { display: flex; align-items: center; gap: 8px; }
+    .mute-btn {
+      width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border);
+      background: #0d1017; color: var(--text); cursor: pointer; font-size: 12px; display: grid; place-items: center;
+    }
+    .mute-btn.muted { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.5); color: #f87171; }
+    .pct { font-size: 11px; color: var(--muted); width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 4px;
+      border-radius: 99px; background: #262e40; cursor: pointer;
+    }
+    input[type="range"].spk::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--amber);
+    }
+    input[type="range"].hp::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--cyan);
+    }
+    input[type="range"].app::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #e2e8f0;
+    }
+
+    .profiles {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .prof-btn {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .prof-btn:hover { border-color: #3a445d; }
+    .prof-btn.active { background: var(--indigo-soft); border-color: rgba(99, 102, 241, 0.6); color: #c7d2fe; }
+    .prof-key { font-family: Consolas, monospace; font-size: 10px; color: var(--muted); }
+
+    .sidebar-foot {
+      margin-top: auto;
+      display: flex;
+      gap: 6px;
+    }
+    .ghost-btn {
+      flex: 1;
+      padding: 7px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .ghost-btn:hover { color: var(--text); background: var(--card); }
+
+    /* Main area */
+    .main {
+      display: flex;
+      flex-direction: column;
+      padding: 16px 18px;
+      gap: 12px;
+    }
+    .main-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .main-head h2 { font-size: 15px; font-weight: 600; }
+    .sub-hint { font-size: 11.5px; color: var(--muted); }
+
+    .app-table {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .app-row {
+      display: grid;
+      grid-template-columns: 140px 1fr 148px;
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .app-id { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .app-ico {
+      width: 26px; height: 26px; border-radius: 7px;
+      display: grid; place-items: center; font-size: 12px; font-weight: 700; flex-shrink: 0;
+    }
+    .app-name { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .app-exe { font-size: 10px; color: var(--muted); }
+
+    /* Segmented routing buttons (1-clic!) */
+    .seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: #0c0f16;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 5px 0;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .seg button:hover { color: var(--text); }
+    .seg button.active.def { background: #262e40; color: var(--text); }
+    .seg button.active.spk { background: var(--amber-soft); color: #fbbf24; }
+    .seg button.active.hp { background: var(--cyan-soft); color: #67e8f9; }
+
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+    .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #22c55e; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <div class="back-bar">
+    <a href="index.html">← Volver a previews</a>
+    <span>Opción 2: Dashboard Horizontal (780×500)</span>
+  </div>
+
+  <div class="window">
+    <aside class="sidebar">
+      <div class="brand">
+        <span>Sound Dashboard</span>
+        <span style="font-size: 11px; color: var(--muted); font-weight: 400;">Tray</span>
+      </div>
+
+      <div class="label">Salidas maestras</div>
+      <div class="dev-card spk" id="card-spk">
+        <div class="dev-head">
+          <div>
+            <div class="dev-title">Parlantes</div>
+            <div class="dev-hw">Audio del sistema</div>
+          </div>
+          <button class="def-btn" onclick="setDefault('spk')" id="def-spk">Usar</button>
+        </div>
+        <div class="slider-line">
+          <button class="mute-btn" onclick="toggleMute('spk')" id="mute-spk">🔊</button>
+          <input type="range" class="spk" min="0" max="100" value="40" oninput="setVol('spk', this.value)" />
+          <span class="pct" id="val-spk">40%</span>
+        </div>
+      </div>
+
+      <div class="dev-card hp is-default" id="card-hp">
+        <div class="dev-head">
+          <div>
+            <div class="dev-title">Auriculares</div>
+            <div class="dev-hw">Micrófono USB</div>
+          </div>
+          <button class="def-btn" onclick="setDefault('hp')" id="def-hp">Default</button>
+        </div>
+        <div class="slider-line">
+          <button class="mute-btn" onclick="toggleMute('hp')" id="mute-hp">🎧</button>
+          <input type="range" class="hp" min="0" max="100" value="75" oninput="setVol('hp', this.value)" />
+          <span class="pct" id="val-hp">75%</span>
+        </div>
+      </div>
+
+      <div class="label">Perfiles 1-clic</div>
+      <div class="profiles">
+        <button class="prof-btn active" onclick="applyProfile('music-discord', this)">
+          <span>Música + Discord</span><span class="prof-key">Alt+1</span>
+        </button>
+        <button class="prof-btn" onclick="applyProfile('all-hp', this)">
+          <span>Todo Auriculares</span><span class="prof-key">Alt+2</span>
+        </button>
+        <button class="prof-btn" onclick="applyProfile('all-spk', this)">
+          <span>Solo Parlantes</span><span class="prof-key">Alt+3</span>
+        </button>
+      </div>
+
+      <div class="sidebar-foot">
+        <button class="ghost-btn">⚙ Alias y Hotkeys</button>
+        <button class="ghost-btn">+ Perfil</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="main-head">
+        <div>
+          <h2>Mezclador por aplicación</h2>
+          <div class="sub-hint">Cambiá la salida de cada app en 1 clic: Def · Parl · Auri</div>
+        </div>
+        <button class="ghost-btn" style="flex: none; padding: 6px 12px;">↻ Refrescar</button>
+      </div>
+
+      <div class="app-table" id="app-table"></div>
+
+      <div class="status-bar">
+        <span><span class="dot"></span>Escuchando eventos Core Audio (0% CPU)</span>
+        <span>Hotkeys: Ctrl+Alt+↑/↓ Parlantes</span>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const apps = [
+      { id: "chrome", name: "Google Chrome", exe: "chrome.exe", ico: "C", color: "#3b82f6", vol: 65, muted: false, route: "spk" },
+      { id: "discord", name: "Discord", exe: "Discord.exe", ico: "D", color: "#6366f1", vol: 90, muted: false, route: "hp" },
+      { id: "unity", name: "Unity Editor", exe: "Unity.exe", ico: "U", color: "#64748b", vol: 50, muted: false, route: "def" },
+      { id: "steam", name: "Steam", exe: "steamwebhelper", ico: "S", color: "#0ea5e9", vol: 30, muted: true, route: "hp" }
+    ];
+    const muted = { spk: false, hp: false };
+
+    function render() {
+      document.getElementById("app-table").innerHTML = apps.map(a => `
+        <div class="app-row">
+          <div class="app-id">
+            <div class="app-ico" style="background:${a.color}28; border:1px solid ${a.color}66;">${a.ico}</div>
+            <div style="min-width:0;">
+              <div class="app-name">${a.name}</div>
+              <div class="app-exe">${a.exe}</div>
+            </div>
+          </div>
+          <div class="slider-line">
+            <button class="mute-btn ${a.muted ? 'muted' : ''}" onclick="toggleAppMute('${a.id}')">${a.muted ? '🔇' : '🔊'}</button>
+            <input type="range" class="app" min="0" max="100" value="${a.vol}" oninput="setAppVol('${a.id}', this.value)" />
+            <span class="pct" id="av-${a.id}">${a.vol}%</span>
+          </div>
+          <div class="seg">
+            <button class="${a.route === 'def' ? 'active def' : ''}" onclick="setRoute('${a.id}','def')">Def</button>
+            <button class="${a.route === 'spk' ? 'active spk' : ''}" onclick="setRoute('${a.id}','spk')">Parl</button>
+            <button class="${a.route === 'hp' ? 'active hp' : ''}" onclick="setRoute('${a.id}','hp')">Auri</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function setDefault(d) {
+      document.getElementById("card-spk").classList.toggle("is-default", d === "spk");
+      document.getElementById("card-hp").classList.toggle("is-default", d === "hp");
+      document.getElementById("def-spk").textContent = d === "spk" ? "Default" : "Usar";
+      document.getElementById("def-hp").textContent = d === "hp" ? "Default" : "Usar";
+    }
+    function toggleMute(d) {
+      muted[d] = !muted[d];
+      const b = document.getElementById("mute-" + d);
+      b.classList.toggle("muted", muted[d]);
+      b.textContent = muted[d] ? "🔇" : (d === "spk" ? "🔊" : "🎧");
+    }
+    function setVol(d, v) { document.getElementById("val-" + d).textContent = v + "%"; }
+    function toggleAppMute(id) { const a = apps.find(x => x.id === id); a.muted = !a.muted; render(); }
+    function setAppVol(id, v) { apps.find(x => x.id === id).vol = v; document.getElementById("av-" + id).textContent = v + "%"; }
+    function setRoute(id, r) { apps.find(x => x.id === id).route = r; render(); }
+
+    function applyProfile(p, btn) {
+      document.querySelectorAll(".prof-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      if (p === "music-discord") { setDefault("hp"); apps[0].route = "spk"; apps[1].route = "hp"; apps[2].route = "def"; }
+      if (p === "all-hp") { setDefault("hp"); apps.forEach(a => a.route = "hp"); }
+      if (p === "all-spk") { setDefault("spk"); apps.forEach(a => a.route = "spk"); }
+      render();
+    }
+
+    render();
+  </script>
+</body>
+</html>
