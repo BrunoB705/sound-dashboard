@@ -185,6 +185,12 @@ impl Default for AppConfig {
                     app_routes: BTreeMap::new(),
                     route_all_to: Some(RouteTarget::Speakers),
                 },
+                Profile {
+                    name: "Solo Bluetooth".to_string(),
+                    default_device: Some(RouteTarget::Bluetooth),
+                    app_routes: BTreeMap::new(),
+                    route_all_to: Some(RouteTarget::Bluetooth),
+                },
             ],
             hotkeys: vec![
                 HotkeyBinding {

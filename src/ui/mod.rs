@@ -1283,6 +1283,9 @@ fn short_profile_label(name: &str) -> String {
     if low.contains("parlante") {
         return "Parl".to_string();
     }
+    if low.contains("bluetooth") || low == "bt" {
+        return "BT".to_string();
+    }
     name.chars().take(6).collect()
 }
 
@@ -1350,12 +1353,12 @@ pub fn show_mini_b(
             );
         }
 
-        // Chips de perfiles en 1 clic
+        // Chips de perfiles en 1 clic (hasta 4: M+D, Auri, Parl, BT)
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 5.0;
-            let count = cfg.profiles.len().min(3).max(1) as f32;
+            let count = cfg.profiles.len().min(4).max(1) as f32;
             let chip_w = (ui.available_width() - 5.0 * (count - 1.0)) / count;
-            for (idx, p) in cfg.profiles.iter().take(3).enumerate() {
+            for (idx, p) in cfg.profiles.iter().take(4).enumerate() {
                 let is_active = cfg.active_profile == Some(idx);
                 let btn = egui::Button::new(
                     RichText::new(short_profile_label(&p.name))

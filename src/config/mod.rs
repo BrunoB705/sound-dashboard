@@ -33,7 +33,23 @@ pub fn load_config() -> (AppConfig, Option<String>) {
         serde_json::from_str::<AppConfig>(&s)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
     }) {
-        Ok(cfg) => (cfg, None),
+        Ok(mut cfg) => {
+            // Migración suave: si el usuario ya tenía config.json sin perfil Bluetooth, lo agregamos
+            let has_bt = cfg.profiles.iter().any(|p| {
+                p.default_device == Some(RouteTarget::Bluetooth)
+                    || p.name.to_lowercase().contains("bluetooth")
+            });
+            if !has_bt {
+                cfg.profiles.push(Profile {
+                    name: "Solo Bluetooth".to_string(),
+                    default_device: Some(RouteTarget::Bluetooth),
+                    app_routes: std::collections::BTreeMap::new(),
+                    route_all_to: Some(RouteTarget::Bluetooth),
+                });
+                let _ = save_config(&cfg);
+            }
+            (cfg, None)
+        }
         Err(err) => (
             AppConfig::default(),
             Some(format!("No se pudo leer config.json ({err}). Se usan valores por defecto.")),
