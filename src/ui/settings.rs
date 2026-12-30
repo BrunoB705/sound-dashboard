@@ -97,6 +97,37 @@ pub fn show_settings_view(
                             }
                         });
                 });
+
+                ui.add_space(4.0);
+
+                // Bluetooth
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Alias B:").color(theme::BT).strong());
+                    if ui
+                        .add(egui::TextEdit::singleline(&mut cfg.aliases.bluetooth.label).desired_width(120.0))
+                        .changed()
+                    {
+                        res.config_changed = true;
+                    }
+                    let current_name = snap
+                        .bluetooth()
+                        .map(|d| d.name.as_str())
+                        .unwrap_or("Sin detectar");
+                    egui::ComboBox::from_id_salt("bt_device_pick")
+                        .selected_text(current_name)
+                        .width(260.0)
+                        .show_ui(ui, |ui| {
+                            for dev in &snap.devices {
+                                let selected = cfg.aliases.bluetooth.device_id.as_deref() == Some(dev.id.as_str())
+                                    || snap.bluetooth_id.as_deref() == Some(dev.id.as_str());
+                                if ui.selectable_label(selected, &dev.name).clicked() {
+                                    cfg.aliases.bluetooth.device_id = Some(dev.id.clone());
+                                    cfg.aliases.bluetooth.name_hint = dev.name.clone();
+                                    res.config_changed = true;
+                                }
+                            }
+                        });
+                });
             });
 
         ui.add_space(10.0);

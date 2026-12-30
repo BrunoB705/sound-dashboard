@@ -144,7 +144,12 @@ pub fn show_profiles_view(
 
                         ui.horizontal(|ui| {
                             ui.label("Predeterminado:");
-                            for opt in [None, Some(RouteTarget::Headphones), Some(RouteTarget::Speakers)] {
+                            for opt in [
+                                None,
+                                Some(RouteTarget::Headphones),
+                                Some(RouteTarget::Speakers),
+                                Some(RouteTarget::Bluetooth),
+                            ] {
                                 let label = match opt {
                                     None => "No cambiar",
                                     Some(r) => r.display_name(),
@@ -163,6 +168,7 @@ pub fn show_profiles_view(
                                 Some(RouteTarget::Default),
                                 Some(RouteTarget::Speakers),
                                 Some(RouteTarget::Headphones),
+                                Some(RouteTarget::Bluetooth),
                             ] {
                                 let label = match opt {
                                     None => "Reglas individuales",
@@ -181,7 +187,12 @@ pub fn show_profiles_view(
                         for (exe, target) in profile.app_routes.iter_mut() {
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(exe).monospace().size(11.5));
-                                for r in [RouteTarget::Default, RouteTarget::Speakers, RouteTarget::Headphones] {
+                                for r in [
+                                    RouteTarget::Default,
+                                    RouteTarget::Speakers,
+                                    RouteTarget::Headphones,
+                                    RouteTarget::Bluetooth,
+                                ] {
                                     if ui.selectable_label(*target == r, r.short_label()).clicked() {
                                         *target = r;
                                         action.config_changed = true;

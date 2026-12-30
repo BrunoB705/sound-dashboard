@@ -70,6 +70,7 @@ pub fn list_app_sessions(
     enumerator: &IMMDeviceEnumerator,
     speakers_id: &Option<String>,
     headphones_id: &Option<String>,
+    bluetooth_id: &Option<String>,
 ) -> Result<Vec<AppSession>, AudioError> {
     let collection = unsafe { enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)? };
     let dev_count = unsafe { collection.GetCount()? };
@@ -148,7 +149,7 @@ pub fn list_app_sessions(
             }
 
             let persisted_device_id = get_persisted_app_endpoint(pid).ok().flatten();
-            let route = classify_route(&persisted_device_id, speakers_id, headphones_id);
+            let route = classify_route(&persisted_device_id, speakers_id, headphones_id, bluetooth_id);
 
             by_exe.insert(
                 key,
@@ -173,6 +174,7 @@ fn classify_route(
     persisted: &Option<String>,
     speakers_id: &Option<String>,
     headphones_id: &Option<String>,
+    bluetooth_id: &Option<String>,
 ) -> RouteTarget {
     let Some(id) = persisted.as_deref() else {
         return RouteTarget::Default;
@@ -185,6 +187,9 @@ fn classify_route(
     }
     if headphones_id.as_deref().map(|h| id.contains(h) || h.contains(id)).unwrap_or(false) {
         return RouteTarget::Headphones;
+    }
+    if bluetooth_id.as_deref().map(|b| id.contains(b) || b.contains(id)).unwrap_or(false) {
+        return RouteTarget::Bluetooth;
     }
     RouteTarget::Default
 }

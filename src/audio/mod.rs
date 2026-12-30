@@ -67,11 +67,12 @@ impl AudioEngine {
 
         match list_output_devices(&self.enumerator) {
             Ok((devs, def_id)) => {
-                let (spk, hp) = resolve_alias_devices(&devs, &cfg.aliases);
+                let (spk, hp, bt) = resolve_alias_devices(&devs, &cfg.aliases);
                 snap.devices = devs;
                 snap.default_device_id = def_id;
                 snap.speakers_id = spk;
                 snap.headphones_id = hp;
+                snap.bluetooth_id = bt;
             }
             Err(e) => {
                 snap.last_warning = Some(e.to_string());
@@ -79,7 +80,12 @@ impl AudioEngine {
             }
         }
 
-        match list_app_sessions(&self.enumerator, &snap.speakers_id, &snap.headphones_id) {
+        match list_app_sessions(
+            &self.enumerator,
+            &snap.speakers_id,
+            &snap.headphones_id,
+            &snap.bluetooth_id,
+        ) {
             Ok(mut sessions) => {
                 // Ordenar por pines y luego por app_order guardado en config.json
                 sessions.sort_by(|a, b| {
@@ -141,6 +147,11 @@ impl AudioEngine {
                     .as_deref()
                     .ok_or_else(|| AudioError::DeviceNotFound("Auriculares".to_string()))?,
             ),
+            RouteTarget::Bluetooth => Some(
+                snap.bluetooth_id
+                    .as_deref()
+                    .ok_or_else(|| AudioError::DeviceNotFound("Bluetooth".to_string()))?,
+            ),
         };
 
         let target_low = exe_name.to_lowercase();
@@ -172,6 +183,7 @@ impl AudioEngine {
             let def_id = match def {
                 RouteTarget::Speakers => snap.speakers_id.as_deref(),
                 RouteTarget::Headphones => snap.headphones_id.as_deref(),
+                RouteTarget::Bluetooth => snap.bluetooth_id.as_deref(),
                 RouteTarget::Default => None,
             };
             if let Some(id) = def_id {

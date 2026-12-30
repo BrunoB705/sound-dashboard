@@ -28,6 +28,10 @@ pub const HP: Color32 = Color32::from_rgb(0x38, 0xBD, 0xF8);
 pub const HP_SOFT: Color32 = Color32::from_rgba_premultiplied(9, 30, 40, 41);
 pub const HP_BORDER: Color32 = Color32::from_rgb(0x27, 0x7A, 0x9F);
 
+pub const BT: Color32 = Color32::from_rgb(0xA7, 0x8B, 0xFA);
+pub const BT_SOFT: Color32 = Color32::from_rgba_premultiplied(27, 22, 41, 41);
+pub const BT_BORDER: Color32 = Color32::from_rgb(0x6D, 0x55, 0xB8);
+
 pub const OK: Color32 = Color32::from_rgb(0x34, 0xD3, 0x99);
 pub const OK_TEXT: Color32 = Color32::from_rgb(0x6E, 0xE7, 0xB7);
 pub const OK_SOFT: Color32 = Color32::from_rgba_premultiplied(8, 30, 22, 36);

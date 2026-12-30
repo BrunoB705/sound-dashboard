@@ -7,6 +7,7 @@ pub enum RouteTarget {
     Default,
     Speakers,
     Headphones,
+    Bluetooth,
 }
 
 impl RouteTarget {
@@ -15,6 +16,7 @@ impl RouteTarget {
             Self::Default => "D",
             Self::Speakers => "P",
             Self::Headphones => "A",
+            Self::Bluetooth => "B",
         }
     }
 
@@ -23,6 +25,7 @@ impl RouteTarget {
             Self::Default => "Predeterminado",
             Self::Speakers => "Parlantes",
             Self::Headphones => "Auriculares",
+            Self::Bluetooth => "Bluetooth",
         }
     }
 }
@@ -36,10 +39,20 @@ pub struct DeviceAlias {
     pub name_hint: String,
 }
 
+fn default_bt_alias() -> DeviceAlias {
+    DeviceAlias {
+        label: "Bluetooth".to_string(),
+        device_id: None,
+        name_hint: "Bluetooth".to_string(),
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeviceAliases {
     pub speakers: DeviceAlias,
     pub headphones: DeviceAlias,
+    #[serde(default = "default_bt_alias")]
+    pub bluetooth: DeviceAlias,
 }
 
 impl Default for DeviceAliases {
@@ -55,6 +68,7 @@ impl Default for DeviceAliases {
                 device_id: None,
                 name_hint: "Auriculares USB".to_string(),
             },
+            bluetooth: default_bt_alias(),
         }
     }
 }

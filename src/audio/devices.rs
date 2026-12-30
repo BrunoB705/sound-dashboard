@@ -109,10 +109,11 @@ pub fn list_output_devices(
 pub fn resolve_alias_devices(
     devices: &[AudioDevice],
     aliases: &DeviceAliases,
-) -> (Option<String>, Option<String>) {
+) -> (Option<String>, Option<String>, Option<String>) {
     let spk = resolve_one(devices, &aliases.speakers.device_id, &aliases.speakers.name_hint);
     let hp = resolve_one(devices, &aliases.headphones.device_id, &aliases.headphones.name_hint);
-    (spk, hp)
+    let bt = resolve_one(devices, &aliases.bluetooth.device_id, &aliases.bluetooth.name_hint);
+    (spk, hp, bt)
 }
 
 fn resolve_one(

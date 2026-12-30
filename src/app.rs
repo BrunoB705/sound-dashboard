@@ -62,6 +62,9 @@ impl SoundDashboardApp {
             if let Some(id) = &s.headphones_id {
                 watched.push(id.clone());
             }
+            if let Some(id) = &s.bluetooth_id {
+                watched.push(id.clone());
+            }
             engine.install_events(audio_tx.clone(), wake.clone(), &watched);
             if status_msg.is_none() {
                 status_msg = s.last_warning.clone();
@@ -109,6 +112,9 @@ impl SoundDashboardApp {
                     watched.push(id.clone());
                 }
                 if let Some(id) = &self.snap.headphones_id {
+                    watched.push(id.clone());
+                }
+                if let Some(id) = &self.snap.bluetooth_id {
                     watched.push(id.clone());
                 }
                 engine.install_events(self.audio_tx.clone(), wake, &watched);
@@ -272,7 +278,8 @@ impl eframe::App for SoundDashboardApp {
         if !self.initial_hide_done {
             self.initial_hide_done = true;
             if self.cfg.mini_mode {
-                ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(288.0, 232.0)));
+                let h = if self.snap.bluetooth().is_some() { 294.0 } else { 232.0 };
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(288.0, h)));
                 ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if self.cfg.mini_always_on_top {
                     WindowLevel::AlwaysOnTop
                 } else {
@@ -432,7 +439,8 @@ impl eframe::App for SoundDashboardApp {
         if actions.toggle_mini {
             self.cfg.mini_mode = !self.cfg.mini_mode;
             if self.cfg.mini_mode {
-                ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(288.0, 232.0)));
+                let h = if self.snap.bluetooth().is_some() { 294.0 } else { 232.0 };
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(288.0, h)));
                 ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if self.cfg.mini_always_on_top {
                     WindowLevel::AlwaysOnTop
                 } else {

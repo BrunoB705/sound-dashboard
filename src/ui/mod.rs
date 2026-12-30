@@ -388,6 +388,14 @@ pub fn show_console(
                         theme::TEXT_MUTED,
                     );
                 }
+                if let Some(bt) = snap.bluetooth() {
+                    let bt_col = if bt.muted { theme::DANGER } else { theme::BT };
+                    p.circle_filled(
+                        Pos2::new(rail_rect.center().x, rail_rect.bottom() - 42.0),
+                        4.0,
+                        bt_col,
+                    );
+                }
                 p.circle_filled(
                     Pos2::new(rail_rect.center().x, rail_rect.bottom() - 28.0),
                     4.0,
@@ -431,6 +439,20 @@ pub fn show_console(
                 master_height,
                 actions,
             );
+            if snap.bluetooth().is_some() {
+                show_master_strip(
+                    ui,
+                    &cfg.aliases.bluetooth.label,
+                    snap.bluetooth(),
+                    theme::BT,
+                    theme::BT_SOFT,
+                    theme::BT_BORDER,
+                    cfg.volume_step,
+                    "master_bt",
+                    master_height,
+                    actions,
+                );
+            }
 
             // Botón angosto para contraer Master
             let btn = egui::Button::new(RichText::new("‹").size(14.0).color(theme::TEXT_MUTED))
@@ -684,9 +706,9 @@ fn show_master_strip(
         .fill(theme::BG_MASTER)
         .stroke(frame_stroke)
         .corner_radius(CornerRadius::same(14))
-        .inner_margin(Margin::symmetric(14, 16))
+        .inner_margin(Margin::symmetric(12, 16))
         .show(ui, |ui| {
-            ui.set_width(160.0);
+            ui.set_width(142.0);
             ui.set_min_height(strip_height - 32.0);
             ui.vertical_centered(|ui| {
                 ui.spacing_mut().item_spacing.y = 10.5;
@@ -762,7 +784,7 @@ fn show_master_strip(
 
                 if ui
                     .add_enabled_ui(device.is_some(), |ui| {
-                        ui.add_sized(Vec2::new(156.0, 30.0), mute_btn)
+                        ui.add_sized(Vec2::new(138.0, 30.0), mute_btn)
                     })
                     .inner
                     .clicked()
@@ -788,6 +810,7 @@ fn show_app_row_compact(
     let accent = match s.route {
         RouteTarget::Speakers => theme::SPK,
         RouteTarget::Headphones => theme::HP,
+        RouteTarget::Bluetooth => theme::BT,
         RouteTarget::Default => theme::DEFAULT_ROUTE,
     };
 
@@ -873,6 +896,7 @@ fn draw_route_segmented(
                     RouteTarget::Default,
                     RouteTarget::Speakers,
                     RouteTarget::Headphones,
+                    RouteTarget::Bluetooth,
                 ] {
                     let active = s.route == target;
                     let (bg, fg) = if active {
@@ -880,6 +904,7 @@ fn draw_route_segmented(
                             RouteTarget::Default => (theme::DEFAULT_SEG_BG, theme::TEXT_PRIMARY),
                             RouteTarget::Speakers => (theme::SPK_SOFT, theme::SPK),
                             RouteTarget::Headphones => (theme::HP_SOFT, theme::HP),
+                            RouteTarget::Bluetooth => (theme::BT_SOFT, theme::BT),
                         }
                     } else {
                         (Color32::TRANSPARENT, theme::TEXT_MUTED)
@@ -1070,6 +1095,7 @@ fn show_app_strip(
     let accent = match s.route {
         RouteTarget::Speakers => theme::SPK,
         RouteTarget::Headphones => theme::HP,
+        RouteTarget::Bluetooth => theme::BT,
         RouteTarget::Default => theme::DEFAULT_ROUTE,
     };
 
@@ -1139,7 +1165,7 @@ fn show_app_strip(
                     .truncate(),
                 );
 
-                // Selector segmentado D | P | A
+                // Selector segmentado D | P | A | B
                 Frame::new()
                     .fill(theme::BG_CONTROL)
                     .stroke(Stroke::new(1.0_f32, theme::BORDER))
@@ -1148,11 +1174,12 @@ fn show_app_strip(
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 3.0;
-                            let seg_w = (width - 12.0) / 3.0;
+                            let seg_w = (width - 15.0) / 4.0;
                             for target in [
                                 RouteTarget::Default,
                                 RouteTarget::Speakers,
                                 RouteTarget::Headphones,
+                                RouteTarget::Bluetooth,
                             ] {
                                 let active = s.route == target;
                                 let (bg, fg) = if active {
@@ -1162,6 +1189,7 @@ fn show_app_strip(
                                         }
                                         RouteTarget::Speakers => (theme::SPK_SOFT, theme::SPK),
                                         RouteTarget::Headphones => (theme::HP_SOFT, theme::HP),
+                                        RouteTarget::Bluetooth => (theme::BT_SOFT, theme::BT),
                                     }
                                 } else {
                                     (Color32::TRANSPARENT, theme::TEXT_MUTED)
@@ -1311,6 +1339,16 @@ pub fn show_mini_b(
             cfg.volume_step,
             actions,
         );
+        if snap.bluetooth().is_some() {
+            show_mini_device_row(
+                ui,
+                &cfg.aliases.bluetooth.label,
+                snap.bluetooth(),
+                theme::BT,
+                cfg.volume_step,
+                actions,
+            );
+        }
 
         // Chips de perfiles en 1 clic
         ui.horizontal(|ui| {
@@ -1555,6 +1593,9 @@ fn shorten_device_name(name: &str) -> String {
     if let Some(first) = inner.split_whitespace().next() {
         if first.eq_ignore_ascii_case("Auriculares USB") {
             return "Auriculares USB".to_string();
+        }
+        if first.eq_ignore_ascii_case("Bluetooth") {
+            return "Auriculares Bluetooth".to_string();
         }
         if first.to_lowercase().starts_with("sistema") {
             return first.to_string();

@@ -41,6 +41,7 @@ pub struct AudioSnapshot {
     pub default_device_id: Option<String>,
     pub speakers_id: Option<String>,
     pub headphones_id: Option<String>,
+    pub bluetooth_id: Option<String>,
     pub sessions: Vec<AppSession>,
     pub routing_supported: bool,
     pub last_warning: Option<String>,
@@ -58,5 +59,9 @@ impl AudioSnapshot {
 
     pub fn headphones(&self) -> Option<&AudioDevice> {
         self.find_device(&self.headphones_id)
+    }
+
+    pub fn bluetooth(&self) -> Option<&AudioDevice> {
+        self.find_device(&self.bluetooth_id)
     }
 }
