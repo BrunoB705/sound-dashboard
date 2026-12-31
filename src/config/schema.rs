@@ -191,6 +191,17 @@ impl Default for AppConfig {
                     app_routes: BTreeMap::new(),
                     route_all_to: Some(RouteTarget::Bluetooth),
                 },
+                {
+                    let mut spk_bt_routes = BTreeMap::new();
+                    spk_bt_routes.insert("chrome.exe".to_string(), RouteTarget::Speakers);
+                    spk_bt_routes.insert("discord.exe".to_string(), RouteTarget::Bluetooth);
+                    Profile {
+                        name: "Parlantes + Bluetooth".to_string(),
+                        default_device: Some(RouteTarget::Bluetooth),
+                        app_routes: spk_bt_routes,
+                        route_all_to: None,
+                    }
+                },
             ],
             hotkeys: vec![
                 HotkeyBinding {

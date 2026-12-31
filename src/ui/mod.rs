@@ -194,7 +194,7 @@ fn show_profile_chips(
     view: &mut ActiveView,
     actions: &mut ConsoleActions,
 ) {
-    for (idx, p) in cfg.profiles.iter().take(4).enumerate() {
+    for (idx, p) in cfg.profiles.iter().take(5).enumerate() {
         let is_active = cfg.active_profile == Some(idx) && *view == ActiveView::Console;
         let btn = egui::Button::new(
             RichText::new(&p.name).size(11.5).color(if is_active {
@@ -1274,6 +1274,9 @@ fn show_app_strip(
 
 fn short_profile_label(name: &str) -> String {
     let low = name.to_lowercase();
+    if low.contains("parlante") && low.contains("bluetooth") {
+        return "P+B".to_string();
+    }
     if low.contains("música") && low.contains("discord") {
         return "M+D".to_string();
     }
@@ -1353,12 +1356,12 @@ pub fn show_mini_b(
             );
         }
 
-        // Chips de perfiles en 1 clic (hasta 4: M+D, Auri, Parl, BT)
+        // Chips de perfiles en 1 clic (hasta 5: M+D, Auri, Parl, BT, P+B)
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.0;
-            let count = cfg.profiles.len().min(4).max(1) as f32;
-            let chip_w = (ui.available_width() - 5.0 * (count - 1.0)) / count;
-            for (idx, p) in cfg.profiles.iter().take(4).enumerate() {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let count = cfg.profiles.len().min(5).max(1) as f32;
+            let chip_w = (ui.available_width() - 4.0 * (count - 1.0)) / count;
+            for (idx, p) in cfg.profiles.iter().take(5).enumerate() {
                 let is_active = cfg.active_profile == Some(idx);
                 let btn = egui::Button::new(
                     RichText::new(short_profile_label(&p.name))

@@ -34,10 +34,11 @@ pub fn load_config() -> (AppConfig, Option<String>) {
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
     }) {
         Ok(mut cfg) => {
-            // Migración suave: si el usuario ya tenía config.json sin perfil Bluetooth, lo agregamos
+            // Migración suave: si el usuario ya tenía config.json sin perfiles Bluetooth, los agregamos
+            let mut migrated = false;
             let has_bt = cfg.profiles.iter().any(|p| {
                 p.default_device == Some(RouteTarget::Bluetooth)
-                    || p.name.to_lowercase().contains("bluetooth")
+                    && p.route_all_to == Some(RouteTarget::Bluetooth)
             });
             if !has_bt {
                 cfg.profiles.push(Profile {
@@ -46,6 +47,25 @@ pub fn load_config() -> (AppConfig, Option<String>) {
                     app_routes: std::collections::BTreeMap::new(),
                     route_all_to: Some(RouteTarget::Bluetooth),
                 });
+                migrated = true;
+            }
+            let has_spk_bt = cfg.profiles.iter().any(|p| {
+                let low = p.name.to_lowercase();
+                (low.contains("parlante") && low.contains("bluetooth")) || low == "p+b"
+            });
+            if !has_spk_bt {
+                let mut spk_bt_routes = std::collections::BTreeMap::new();
+                spk_bt_routes.insert("chrome.exe".to_string(), RouteTarget::Speakers);
+                spk_bt_routes.insert("discord.exe".to_string(), RouteTarget::Bluetooth);
+                cfg.profiles.push(Profile {
+                    name: "Parlantes + Bluetooth".to_string(),
+                    default_device: Some(RouteTarget::Bluetooth),
+                    app_routes: spk_bt_routes,
+                    route_all_to: None,
+                });
+                migrated = true;
+            }
+            if migrated {
                 let _ = save_config(&cfg);
             }
             (cfg, None)
