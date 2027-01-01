@@ -43,7 +43,7 @@ fn default_bt_alias() -> DeviceAlias {
     DeviceAlias {
         label: "Bluetooth".to_string(),
         device_id: None,
-        name_hint: "Bluetooth".to_string(),
+        name_hint: String::new(),
     }
 }
 
@@ -61,12 +61,12 @@ impl Default for DeviceAliases {
             speakers: DeviceAlias {
                 label: "Parlantes".to_string(),
                 device_id: None,
-                name_hint: "Sistema".to_string(),
+                name_hint: String::new(),
             },
             headphones: DeviceAlias {
                 label: "Auriculares".to_string(),
                 device_id: None,
-                name_hint: "Auriculares USB".to_string(),
+                name_hint: String::new(),
             },
             bluetooth: default_bt_alias(),
         }

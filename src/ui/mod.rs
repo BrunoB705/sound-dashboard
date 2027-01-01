@@ -1596,16 +1596,5 @@ fn shorten_device_name(name: &str) -> String {
     } else {
         name
     };
-    if let Some(first) = inner.split_whitespace().next() {
-        if first.eq_ignore_ascii_case("Auriculares USB") {
-            return "Auriculares USB".to_string();
-        }
-        if first.eq_ignore_ascii_case("Bluetooth") {
-            return "Auriculares Bluetooth".to_string();
-        }
-        if first.to_lowercase().starts_with("sistema") {
-            return first.to_string();
-        }
-    }
-    inner.chars().take(16).collect()
+    inner.trim().chars().take(16).collect()
 }
