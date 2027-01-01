@@ -65,6 +65,16 @@ pub fn load_config() -> (AppConfig, Option<String>) {
                 });
                 migrated = true;
             }
+            // Migración: Windows entrega AltGr como Ctrl+Alt, así que Ctrl+Alt+dígito
+            // secuestra caracteres como @ (AltGr+2), | (AltGr+1), # (AltGr+3), ~ (AltGr+4).
+            // Agregamos Shift para liberar esos caracteres sin perder el atajo.
+            for hk in cfg.hotkeys.iter_mut() {
+                let is_digit = hk.key.len() == 1 && hk.key.chars().all(|c| c.is_ascii_digit());
+                if hk.ctrl && hk.alt && !hk.shift && is_digit {
+                    hk.shift = true;
+                    migrated = true;
+                }
+            }
             if migrated {
                 let _ = save_config(&cfg);
             }

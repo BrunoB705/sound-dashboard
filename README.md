@@ -37,7 +37,7 @@ El ejecutable final queda en:
 - **Perfiles:** en **Perfiles**, creá o editá presets indicando dispositivo predeterminado y reglas por `.exe` (ej. `chrome.exe` → Parlantes, `discord.exe` → Auriculares).
 - **Atajos globales:** en **Ajustes → Atajos de teclado globales**, activá/desactivá y elegí la combinación deseada. Por defecto:
   - `Ctrl + Alt + ↑` / `↓` / `M`: subir / bajar / mutear **Parlantes**
-  - `Ctrl + Alt + 1` / `2` / `3`: aplicar los primeros 3 perfiles
+  - `Ctrl + Alt + Shift + 1` / `2` / `3`: aplicar los primeros 3 perfiles
 - **Bandeja del sistema:** al cerrar (`X`) o pulsar `—`, la app se oculta en la bandeja y sigue atendiendo hotkeys. Hacé clic derecho en el ícono del tray para cambiar de perfil o elegir **Salir**.
 
 ## Estructura del proyecto
