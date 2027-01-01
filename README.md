@@ -13,6 +13,12 @@ Aplicación de escritorio nativa en **Rust** (`eframe`/`egui` + Windows Core Aud
 - **Bandeja del sistema nativa** (`Shell_NotifyIconW`) y **eventos push COM** (`IMMNotificationClient`, `IAudioEndpointVolumeCallback`) para **0% CPU en reposo**.
 - **Configuración en JSON** (`%APPDATA%\SoundDashboard\config.json`), 100% editable desde la interfaz.
 
+## Capturas
+
+![Vista principal](docs/screenshots/consola.png)
+
+![Modo Mini](docs/screenshots/mini.png)
+
 ## Requisitos
 
 - Windows 10 / 11
