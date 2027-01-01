@@ -38,7 +38,7 @@ El ejecutable final queda en:
 - **Atajos globales:** en **Ajustes → Atajos de teclado globales**, activá/desactivá y elegí la combinación deseada. Por defecto:
   - `Ctrl + Alt + ↑` / `↓` / `M`: subir / bajar / mutear **Parlantes**
   - `Ctrl + Alt + Shift + 1` / `2` / `3`: aplicar los primeros 3 perfiles
-- **Bandeja del sistema:** al cerrar (`X`) o pulsar `—`, la app se oculta en la bandeja y sigue atendiendo hotkeys. Hacé clic derecho en el ícono del tray para cambiar de perfil o elegir **Salir**.
+- **Bandeja del sistema:** al cerrar (`X`) o pulsar `—`, la app se minimiza y sigue atendiendo hotkeys desde la bandeja. Hacé clic en el ícono del tray para reabrirla, o clic derecho para cambiar de perfil o elegir **Salir**.
 
 ## Estructura del proyecto
 

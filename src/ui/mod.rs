@@ -30,7 +30,7 @@ pub struct ConsoleActions {
     pub reorder_apps: Option<(String, String)>,
     pub toggle_pin: Option<String>,
     pub refresh: bool,
-    pub minimize_to_tray: bool,
+    pub minimize_window: bool,
     pub toggle_mini: bool,
     pub toggle_mini_top: bool,
     pub config_changed: bool,
@@ -134,10 +134,10 @@ pub fn show_topbar(
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 5.0;
                     if tool_btn(ui, "—", false)
-                        .on_hover_text("Ocultar en la bandeja del sistema")
+                        .on_hover_text("Minimizar (seguí en la bandeja del sistema)")
                         .clicked()
                     {
-                        actions.minimize_to_tray = true;
+                        actions.minimize_window = true;
                     }
                     let settings_active = *view == ActiveView::Settings;
                     if tool_btn(ui, "Ajustes", settings_active).clicked() {

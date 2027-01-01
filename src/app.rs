@@ -287,14 +287,14 @@ impl eframe::App for SoundDashboardApp {
                 }));
             }
             if self.cfg.start_minimized {
-                ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+                ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
             }
         }
 
         // Al cerrar con la X, ocultar en bandeja en lugar de terminar el proceso
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
             return;
         }
 
@@ -463,8 +463,8 @@ impl eframe::App for SoundDashboardApp {
             }
             actions.config_changed = true;
         }
-        if actions.minimize_to_tray {
-            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        if actions.minimize_window {
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
         }
         if actions.refresh {
             self.status_msg = None;
